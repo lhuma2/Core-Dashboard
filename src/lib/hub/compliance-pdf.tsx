@@ -85,6 +85,56 @@ export async function compliancePdf(docs: ComplianceDoc[]): Promise<Buffer> {
   return Buffer.from(await out.save())
 }
 
+const cs = StyleSheet.create({
+  kick: { fontSize: 10, color: '#0f7a5a', fontFamily: 'Helvetica-Bold', letterSpacing: 0.8, marginTop: 8 },
+  big: { fontSize: 26, lineHeight: 1.2, fontFamily: 'Helvetica-Bold', color: '#00250e', marginTop: 4, marginBottom: 10 },
+  intro: { fontSize: 10.5, color: '#3d4b45', marginBottom: 18 },
+  th: { fontSize: 8, fontFamily: 'Helvetica-Bold', color: '#5d6b65', letterSpacing: 0.6, paddingBottom: 5, borderBottom: '1pt solid #c7d4ce' },
+  row: { flexDirection: 'row', paddingVertical: 7, borderBottom: '0.5pt solid #e3e9e6' },
+  code: { width: 80, fontFamily: 'Helvetica-Bold', color: '#00250e' },
+  name: { flex: 1 },
+  pg: { width: 50, textAlign: 'right', color: '#5d6b65' },
+})
+
+function SwmsCover({ label, rows, logo }: { label: string; rows: { code: string; title: string; page: number }[]; logo: Buffer | null }) {
+  return (
+    <Page size="A4" style={s.page}>
+      <View style={s.head}>
+        {/* eslint-disable-next-line jsx-a11y/alt-text */}
+        {logo && <Image style={s.logo} src={logo} />}
+        <View style={{ flex: 1 }}><Text style={s.code}>SAFE WORK METHOD STATEMENTS</Text><Text style={s.title}>{issuer().legalName}</Text></View>
+      </View>
+      <View style={s.body}>
+        <Text style={cs.kick}>{label.toUpperCase()}</Text>
+        <Text style={cs.big}>Safe Work Method Statements</Text>
+        <Text style={cs.intro}>The Safe Work Method Statements that apply to this work, prepared in accordance with the Work Health and Safety Act 2011 (Qld) and associated regulations. Each statement sets out the hazards, risks, control measures, PPE and emergency procedures for the work. Workers read and follow these before starting.</Text>
+        <View style={{ flexDirection: 'row' }}><Text style={[cs.th, { width: 80 }]}>DOCUMENT</Text><Text style={[cs.th, { flex: 1 }]}>TITLE</Text><Text style={[cs.th, { width: 50, textAlign: 'right' }]}>PAGE</Text></View>
+        {rows.map(r => <View key={r.code} style={cs.row} wrap={false}><Text style={cs.code}>{r.code}</Text><Text style={cs.name}>{r.title}</Text><Text style={cs.pg}>{r.page}</Text></View>)}
+      </View>
+      <Text style={s.footL} fixed>{issuer().legalName} · {regNumbers(issuer())} · {BRAND.phone} · {BRAND.contactEmail}</Text>
+    </Page>
+  )
+}
+
+/** Several SWMS as one PDF for a builder or client: a contents page, then each statement with its own page numbers. */
+export async function swmsPackPdf(docs: ComplianceDoc[], label: string): Promise<Buffer> {
+  const logo = await asset('hub-logo-white.png')
+  const parts: PDFDocument[] = []
+  for (const d of docs) {
+    const src = await PDFDocument.load(await renderToBuffer(<Document title={`${d.code} ${d.title}`} author="Core Cleaning"><DocPages d={d} logo={logo} /></Document>))
+    await stampPages(src, d.code)
+    parts.push(src)
+  }
+  let page = 2
+  const rows = docs.map((d, i) => { const r = { code: d.code, title: d.title, page }; page += parts[i].getPageCount(); return r })
+  const cover = await PDFDocument.load(await renderToBuffer(<Document title={`Safe Work Method Statements - ${label}`} author="Core Cleaning"><SwmsCover label={label} rows={rows} logo={logo} /></Document>))
+  const out = await PDFDocument.create()
+  for (const src of [cover, ...parts]) (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p))
+  out.setTitle(`Core Cleaning Safe Work Method Statements - ${label}`)
+  out.setAuthor('Core Cleaning')
+  return Buffer.from(await out.save())
+}
+
 /** Response headers for a PDF download (a plain name for old browsers, the exact name for the rest). */
 export function pdfHeaders(name: string, inline = false): Record<string, string> {
   const plain = name.replace(/[^\x20-\x7E]/g, '').replace(/["\\]/g, '') || 'document.pdf'
