@@ -15,7 +15,7 @@ import { sendEmail } from '@/lib/email'
 import { brisbaneToday, currentStatus } from '@/lib/hub/figures'
 import { emailSignature } from '@/lib/hub/email-signature'
 import { shareLink } from '@/actions/hub-compliance'
-import { QUICK_SETS } from '@/lib/hub/compliance-docs'
+import { COMPLIANCE_DOCS, QUICK_SETS } from '@/lib/hub/compliance-docs'
 import { clientSnapFor } from '@/lib/hub/documents-data'
 import { sendPushToRole } from '@/lib/push'
 import { makeClientLogin, resendClientWelcome } from '@/lib/hub/client-login'
@@ -195,10 +195,11 @@ export async function sendRequestedDocs(id: string): Promise<Done> {
   if (d.reqSentAt) return { ok: false, error: `Already sent on ${dShort(d.reqSentAt)}.` }
   const to = d.details?.email || d.sentTo
   if (!EMAIL_OK(to || '')) return { ok: false, error: 'There’s no email address on the agreement.' }
-  const ids = reqs.includes('pack') ? QUICK_SETS[0].ids : ['COC']
+  // "Certificate of Currency": both insurance certificates (public liability and WorkCover)
+  const ids = reqs.includes('pack') ? QUICK_SETS[0].ids : COMPLIANCE_DOCS.filter(c => c.group === 3).map(c => c.id)
   const link = await shareLink(ids)
   if (!link.ok) return { ok: false, error: link.error }
-  const what = reqs.length === 2 ? 'Certificate of Currency and compliance pack' : reqs[0] === 'coc' ? 'Certificate of Currency' : 'compliance pack'
+  const what = reqs.length === 2 ? 'Certificates of Currency and compliance pack' : reqs[0] === 'coc' ? 'Certificates of Currency' : 'compliance pack'
   const tested = !process.env.RESEND_API_KEY
   if (!tested) {
     const site = siteUrl()
