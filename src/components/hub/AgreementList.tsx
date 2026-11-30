@@ -219,7 +219,7 @@ export function AgreementList({ data, today, initial, initialQuery, onToast }: {
                 {signed && <a className="btn log" href={`/agreement/${d.code}?print=1`} target="_blank" rel="noreferrer">Download PDF</a>}
                 {signed && docReqs.length > 0 && !d.reqSentAt && (
                   <button type="button" className="btn call" disabled={busy} onClick={() => start_(async () => done(await sendRequestedDocs(d.id)))}>
-                    {docReqs.length === 2 ? 'Send CoC and compliance pack' : docReqs[0] === 'coc' ? 'Send Certificate of Currency' : 'Send compliance pack'}
+                    {docReqs.length === 2 ? 'Send CoCs and compliance pack' : docReqs[0] === 'coc' ? 'Send Certificates of Currency' : 'Send compliance pack'}
                   </button>
                 )}
                 {(k === 'expiring' || k === 'rolling') && !spec && <button type="button" className="btn call" disabled={busy} onClick={() => start_(async () => { const res = await renewCommAgreement(d.id); if (res.ok) setF('draft'); done(res) })}>Renew</button>}

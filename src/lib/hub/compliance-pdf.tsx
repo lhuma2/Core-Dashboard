@@ -5,7 +5,7 @@ import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from '@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import type { ComplianceDoc } from './compliance-docs'
 
-// Compliance documents as A4 PDFs, laid out like the hub's document view. The certificate of currency and ABN
+// Compliance documents as A4 PDFs, laid out like the hub's document view. The certificates of currency and ABN
 // printout are their original PDFs, put in as they are.
 
 const s = StyleSheet.create({
