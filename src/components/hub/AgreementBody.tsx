@@ -17,7 +17,7 @@ export function AgreementBody({ ref_, snap, signedBy, signedOn, issued }: { ref_
           <ul className="dul">{g.items.map((t, j) => <li key={j}>{t}</li>)}</ul>
         </div>
       ))}
-      <p className="dp">Anything not listed is excluded (clause 3).</p>
+      <p className="dp">{snap.ndis ? 'Anything not listed is excluded unless agreed with the participant.' : 'Anything not listed is excluded (clause 3).'}</p>
       <h2 className="dh">Terms</h2>
       {snap.clauses.map(c => (
         <div key={c.n}>
