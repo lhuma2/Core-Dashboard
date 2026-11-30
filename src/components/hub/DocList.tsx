@@ -8,7 +8,6 @@ import { Search, Plus } from './icons'
 import { takeFlash, setFlash } from '@/lib/hub/flash'
 import { createAgreement, sendAgreement, resendAgreement, deleteAgreement } from '@/actions/hub-agreements'
 import { docMeta, docTag, type HomeDoc } from '@/lib/hub/home-agreements'
-import { AGRN } from '@/lib/hub/div'
 import { useDiv } from '@/lib/hub/use-div'
 
 type Show = 'all' | 'draft' | 'sent' | 'signed'
@@ -96,7 +95,7 @@ export function DocList({ docs, homes, initial }: { docs: HomeDoc[]; homes: { id
           return (
             <div className="docrow" key={d.id} data-testid="doc-row">
               <div className="drtop">
-                <span className="drmain"><strong>{d.homeName}</strong><span>{d.ref} · {AGRN[d.division]}</span></span>
+                <span className="drmain"><strong>{d.homeName}</strong><span>{d.ref} · {d.title}</span></span>
                 <span className={tagCls}>{tag}</span>
               </div>
               <div className="probmeta">{docMeta(d)}</div>

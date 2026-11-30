@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Back } from './icons'
 import { setFlash, takeFlash } from '@/lib/hub/flash'
 import { createAgreement } from '@/actions/hub-agreements'
+import { ndisOf, ndisPeople, ndisRateFor, hoursText, travelText, NDIS_ITEM } from '@/lib/hub/ndis'
 import {
   setHomeCleaner, setHomeTime, pauseHome, resumeHome, endHome, reactivateHome, markHomeDone, cancelHomeClean, reopenHome, deleteHome,
 } from '@/actions/hub-homes'
@@ -14,7 +15,6 @@ import {
   type Home, type History,
 } from '@/lib/hub/homes'
 import { docMeta, docTag, type HomeDoc } from '@/lib/hub/home-agreements'
-import { AGRN } from '@/lib/hub/div'
 import { Q_STATE, eTotal, qMoney, type Quote } from '@/lib/hub/home-quotes'
 import { useDiv } from '@/lib/hub/use-div'
 import { isoAdd } from '@/lib/hub/timetable'
@@ -39,7 +39,8 @@ export function HomeView({ h, history, docs, cleaners, quotes, today, from, phot
   const [busy, start] = useTransition()
   useEffect(() => { const m = takeFlash(); if (m) setToast(m) }, [])
 
-  const hs = rState(h, today), ml = moneyLine(h.price, h.cost)
+  const nd = ndisOf(h.ndis), gst = nd ? 'GST-free' : 'incl GST'
+  const hs = rState(h, today), ml = moneyLine(h.price, h.cost, !!nd)
   const nexts = h.kind === 'oneoff' ? [] : homeNext(h, today, 4)
   const cleanerName = (id: string | null) => { const c = cleaners.find(x => x.id === id); return c ? c.name.split(/\s+/)[0] : 'Unassigned' }
   const hasSigned = docs.some(d => d.status === 'signed'), hasOpen = docs.some(d => d.status === 'draft' || d.status === 'sent')
@@ -73,7 +74,7 @@ export function HomeView({ h, history, docs, cleaners, quotes, today, from, phot
       <div className="cphead">
         <div className="cpwho">
           <h1 className="greet">{h.name}</h1>
-          <p className="cpsub">{h.suburb} <span className="tag draft">{h.kind === 'oneoff' ? 'One-off' : 'Recurring'}</span> <span className={STATE_CLS[hs]}>{STATE_TXT[hs]}</span></p>
+          <p className="cpsub">{h.suburb} <span className="tag draft">{h.kind === 'oneoff' ? 'One-off' : 'Recurring'}</span>{nd && <> <span className="tag sent">NDIS</span></>} <span className={STATE_CLS[hs]}>{STATE_TXT[hs]}</span></p>
         </div>
         <Link className="btn log" href={`${base}/clients/${h.id}/edit`}>Edit</Link>
       </div>
@@ -85,10 +86,10 @@ export function HomeView({ h, history, docs, cleaners, quotes, today, from, phot
         </div>
       )}
       <div className="cpstats">
-        <div><span>Per clean, incl GST</span><strong>{h.price > 0 ? cash(h.price) : 'No price'}</strong></div>
+        <div><span>{nd ? 'Per visit, GST-free' : 'Per clean, incl GST'}</span><strong>{h.price > 0 ? cash(h.price) : 'No price'}</strong></div>
         <div><span>Margin</span><strong>{!(h.price > 0) ? 'Add price' : ml && h.cost > 0 ? ml.pct + '%' : 'Add cleaner cost'}</strong></div>
         <div><span>{h.kind === 'oneoff' ? 'Clean date' : 'Cleans a month'}</span><strong>{h.kind === 'oneoff' ? dShort(h.first_clean) : String(Math.round(perMonth(h) * 10) / 10)}</strong></div>
-        <div><span>{h.kind === 'oneoff' ? 'Cleaner' : 'Monthly, ex GST'}</span><strong>{h.kind === 'oneoff' ? cleanerName(h.cleaner_id) : cash(Math.round((h.price / 1.1) * perMonth(h)))}</strong></div>
+        <div><span>{h.kind === 'oneoff' ? 'Cleaner' : nd ? 'Monthly' : 'Monthly, ex GST'}</span><strong>{h.kind === 'oneoff' ? cleanerName(h.cleaner_id) : cash(Math.round((h.price / (nd ? 1 : 1.1)) * perMonth(h)))}</strong></div>
       </div>
 
       <section className="addcard cpcard" aria-label="Client details">
@@ -102,13 +103,23 @@ export function HomeView({ h, history, docs, cleaners, quotes, today, from, phot
         </dl>
       </section>
 
+      {nd && (
+        <section className="addcard cpcard" aria-label="NDIS details">
+          <div className="cpcardh"><h2 className="nch">NDIS</h2><Link className="linkbtn" href={`${base}/clients/${h.id}/edit`}>Edit</Link></div>
+          <dl className="cpkv">
+            {[...ndisPeople(nd), { k: 'Hours per visit', v: hoursText(nd) }, { k: 'Travel', v: travelText(nd, ndisRateFor(today, h.first_clean)) }].map(p => <div key={p.k}><dt>{p.k}</dt><dd>{p.v}</dd></div>)}
+          </dl>
+          <p className="cpnote">Charged at the NDIS price limit for {NDIS_ITEM} ({cash2(ndisRateFor(today, h.first_clean))} an hour), GST-free.</p>
+        </section>
+      )}
+
       <section className="addcard cpcard" aria-label="Cleans">
         <div className="cpcardh"><h2 className="nch">Cleans</h2><Link className="linkbtn" href={`${base}/clients/${h.id}/edit`}>Change</Link></div>
         <dl className="cpkv">
           <div><dt>How often</dt><dd>{freqLong(h)}</dd></div>
           <div><dt>Time</dt><dd>{timeText(h)}</dd></div>
           <div><dt>{h.kind === 'oneoff' ? 'Date' : 'First clean'}</dt><dd>{h.first_clean ? dLong(h.first_clean) : 'Not set'}</dd></div>
-          <div><dt>Client price</dt><dd>{h.price > 0 ? cash2(h.price) + ' incl GST' : 'Not set'}</dd></div>
+          <div><dt>Client price</dt><dd>{h.price > 0 ? cash2(h.price) + ' ' + gst : 'Not set'}</dd></div>
           <div><dt>Cleaner cost</dt><dd>{h.cost > 0 ? cash2(h.cost) : 'Not set'}</dd></div>
           {h.windows_price ? <div><dt>Windows add-on</dt><dd>{cash2(h.windows_price)} incl GST{h.kind === 'oneoff' ? '' : ', ' + ({ each: 'every clean', monthly: 'once a month', quarterly: 'every 3 months', once: 'once only' } as Record<string, string>)[h.windows_freq || 'monthly']}</dd></div> : null}
         </dl>
@@ -167,7 +178,7 @@ export function HomeView({ h, history, docs, cleaners, quotes, today, from, phot
           const [tag, cls] = docTag(d)
           return (
             <div className="cpdoc" key={d.id}>
-              <span className="cpxm"><strong>{AGRN[div]} <span className={cls}>{tag}</span></strong><span>{d.ref} · {docMeta(d)}</span></span>
+              <span className="cpxm"><strong>{d.title} <span className={cls}>{tag}</span></strong><span>{d.ref} · {docMeta(d)}</span></span>
               <Link className="btn log" href={`${base}/documents/${d.id}`} aria-label={'Open ' + d.ref}>Open</Link>
             </div>
           )

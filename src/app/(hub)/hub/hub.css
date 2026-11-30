@@ -487,6 +487,10 @@
 .hub .sigmeta{font-size:13px;color:#5d6b65;margin-top:6px}
 .hub .sig{font-family:"Brush Script MT","Segoe Script",cursive;font-size:22px}
 .hub .stackform{display:flex;flex-direction:column;gap:10px;margin-top:16px;max-width:520px}
+.hub .signas{display:flex;flex-direction:column;gap:8px}
+.hub .signaslbl{font-weight:600;font-size:14px;color:#13201a}
+.hub .ndischk{margin:4px 0 6px;padding:12px;border:1px solid #c7d4ce;border-radius:10px;background:#f6f9f7}
+@media (max-width:640px){.hub .ndischk{padding:10px;font-size:13px}.hub .signaslbl{font-size:13px}}
 .hub .stackform .btn{align-self:flex-start}
 .hub .doc .sheetbtns{margin:6px 0}
 @media print{.hub .doc{border:0;padding:0;max-width:none}.hub .dochead{margin:0 0 16px;border-radius:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.hub .doc .sheetbtns,.hub .doc .sendbox,.hub .doc .agstatus,.hub .stackform,.hub .noprint{display:none!important}}

@@ -1,6 +1,7 @@
 import { asDiv, divBase, divFromSlug, DIVN } from '@/lib/hub/div'
 import Link from 'next/link'
 import { Back } from '@/components/hub/icons'
+import { ndisOf } from '@/lib/hub/ndis'
 import { HomeFormView } from '@/components/hub/HomeFormView'
 import { loadCleaners, loadHome } from '@/lib/hub/homes-data'
 import { brisbaneToday } from '@/lib/hub/figures'
@@ -25,7 +26,7 @@ export default async function EditHomePage({ params, searchParams }: { params: {
         id: h.id, kind: h.kind, name: h.name, phone: h.phone || '', email: h.email || '', street: h.street || '', suburb: h.suburb || '', postcode: h.postcode || '', state: h.state || 'QLD',
         beds: String(h.beds ?? 0), baths: String(h.baths ?? 0), carpetRooms: String(h.carpet_rooms || 0), hallways: String(h.hallways || 0),
         every: (h.every as any) || 'weekly', days: h.days || [], first, start: h.start_time || '', finish: h.finish_time || '', cleaner: h.cleaner_id || '',
-        price: h.price ? String(h.price) : '', cost: h.cost ? String(h.cost) : '', notes: h.notes || '',
+        price: h.price ? String(h.price) : '', cost: h.cost ? String(h.cost) : '', notes: h.notes || '', ndis: ndisOf(h.ndis),
       }} />
   )
 }

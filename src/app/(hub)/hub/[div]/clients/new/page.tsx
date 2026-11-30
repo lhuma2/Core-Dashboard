@@ -10,6 +10,6 @@ export default async function NewHomePage({ params }: { params: { div: string } 
   const cleaners = await loadCleaners()
   return (
     <HomeFormView started={false} wasKind="" today={brisbaneToday()} cleaners={cleaners} signed={false} backHref={base + '/clients'} backLabel={DIVN[div]}
-      initial={{ division: div, kind: div === 'eol' ? 'oneoff' : 'recurring', name: '', phone: '', email: '', street: '', suburb: '', postcode: '', state: 'QLD', beds: '3', baths: '2', carpetRooms: '0', hallways: '0', every: 'weekly', days: [], first: '', start: '', finish: '', cleaner: '', price: '', cost: '', notes: '' }} />
+      initial={{ division: div, kind: div === 'eol' ? 'oneoff' : 'recurring', name: '', phone: '', email: '', street: '', suburb: '', postcode: '', state: 'QLD', beds: '3', baths: '2', carpetRooms: '0', hallways: '0', every: 'weekly', days: [], first: '', start: '', finish: '', cleaner: '', price: '', cost: '', notes: '', ndis: null }} />
   )
 }

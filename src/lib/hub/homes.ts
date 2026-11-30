@@ -11,7 +11,7 @@ export interface Home extends HomeLike {
   finish_time: string | null; cost: number; cleaner_id: string | null; notes: string | null; division: 'res' | 'eol'
 }
 export interface History { date: string; text: string }
-export const HOME_COLS = 'id, division, name, phone, email, street, suburb, state, postcode, kind, every, days, anchor, first_clean, start_time, finish_time, price, cost, cleaner_id, beds, baths, carpet_rooms, hallways, notes, status, paused_from, resume_on, ended_on, done, cancelled, windows_price, windows_freq'
+export const HOME_COLS = 'id, division, name, phone, email, street, suburb, state, postcode, kind, every, days, anchor, first_clean, start_time, finish_time, price, cost, cleaner_id, beds, baths, carpet_rooms, hallways, notes, status, paused_from, resume_on, ended_on, done, cancelled, windows_price, windows_freq, ndis'
 
 const d10 = (v: any) => (v ? String(v).slice(0, 10) : null)
 const t5 = (v: any) => (v ? String(v).slice(0, 5) : null)
@@ -81,11 +81,12 @@ export function statusMeta(h: Home, today: string): string {
   return nx ? 'Next ' + (nx === today ? 'today' : dShort(nx)) : ''
 }
 /** "Ex GST $162.00 · cleaner $120.00 · profit $42.00 a clean (26%)", coloured by margin. */
-export function moneyLine(price: number, cost: number): { text: string; cls: string; pct: number } | null {
+/** gstFree: NDIS supports carry no GST, so the price is already what's kept. */
+export function moneyLine(price: number, cost: number, gstFree = false): { text: string; cls: string; pct: number } | null {
   if (!(price > 0)) return null
-  const ex = price / 1.1, prof = ex - (cost || 0), pct = Math.round((prof / ex) * 100)
+  const ex = gstFree ? price : price / 1.1, prof = ex - (cost || 0), pct = Math.round((prof / ex) * 100)
   return {
-    text: 'Ex GST ' + cash2(ex) + (cost > 0 ? ' · cleaner ' + cash2(cost) + ' · profit ' + cash2(prof) + ' a clean (' + pct + '%)' : ''),
+    text: (gstFree ? 'GST-free ' : 'Ex GST ') + cash2(ex) + (cost > 0 ? ' · cleaner ' + cash2(cost) + ' · profit ' + cash2(prof) + ' a clean (' + pct + '%)' : ''),
     cls: cost > 0 ? 'money h ' + (pct >= 30 ? 'good' : pct >= 20 ? 'watch' : 'low') : 'money', pct,
   }
 }
@@ -103,7 +104,7 @@ export interface HomeRow {
   price: string; margin: string; marginCls: string; search: string; views: View[]; sort: Record<View, string>
 }
 export function homeRow(h: Home, today: string, cleanerName: (id: string | null) => string): HomeRow {
-  const s = rState(h, today), ml = moneyLine(h.price, h.cost), cl = cleanerName(h.cleaner_id)
+  const s = rState(h, today), ml = moneyLine(h.price, h.cost, !!h.ndis), cl = cleanerName(h.cleaner_id)
   return {
     id: h.id, name: h.name, suburb: h.suburb || '', sched: schedText(h), cleaner: cl, meta: schedText(h) + ' · ' + cl, status: statusMeta(h, today),
     tag: STATE_TXT[s], tagCls: STATE_CLS[s],

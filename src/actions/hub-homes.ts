@@ -9,6 +9,7 @@ import { isoAdd, isoDow, longDate, onCadence, CAL_DOW } from '@/lib/hub/timetabl
 import { homeOf, homeNext, schedText, rState, HOME_COLS, cash, dLong, dShort, t12, type Home } from '@/lib/hub/homes'
 import { EMAIL_RE } from '@/lib/hub/home-quotes'
 import { asDiv } from '@/lib/hub/div'
+import { ndisCheck, ndisHoursCheck, ndisOf, ndisRateFor, visitPrice, type Ndis } from '@/lib/hub/ndis'
 
 type Done = { ok: true; id: string; toast: string } | { ok: false; error: string }
 const NO_DB = 'Couldn’t reach the hub. Check your connection and try again.'
@@ -164,6 +165,8 @@ export interface HomeForm {
   id?: string; kind: 'recurring' | 'oneoff'; name: string; phone: string; email: string; street: string; suburb: string; postcode: string; state: string
   beds: string; baths: string; carpetRooms: string; hallways: string; every: 'weekly' | 'fortnightly' | 'monthly'; days: string[]; first: string
   start: string; finish: string; cleaner: string; price: string; cost: string; notes: string
+  /** NDIS participant details (Residential only); null when they aren't one. The price then comes from the hours. */
+  ndis?: Ndis | null
   /** Residential or End of Lease (new clients only; an existing client keeps its own). */
   division?: 'res' | 'eol'
 }
@@ -206,12 +209,20 @@ export async function saveHome(x: HomeForm): Promise<Done> {
   const street = String(x.street || '').trim(), suburb = String(x.suburb || '').trim(), first = String(x.first || '')
   const fail = (m: string): Done => ({ ok: false, error: m })
   if (nm.length < 2 || nm.length > 200) return fail('Add the client’s name.')
-  if (!ph && !em) return fail('Add a phone number or an email so you can reach them.')
+  const ndOn = div === 'res' && !!x.ndis
+  const rawNd = ndOn ? x.ndis! : null
+  if (!ph && !em && !(rawNd && String(rawNd.nominee || '').trim() && (String(rawNd.nomPhone || '').trim() || String(rawNd.nomEmail || '').trim()))) return fail(ndOn ? 'Add a phone number or an email for them or their nominee.' : 'Add a phone number or an email so you can reach them.')
   if (ph && (digits.length < 8 || digits.length > 11)) return fail('Check the phone number. Use 10 digits, like 0412 345 678.')
   if (em && (!EMAIL_RE.test(em) || em.length > 320)) return fail('Check the email address.')
   if (!street || street.length > 300) return fail('Add the street address.')
   if (!suburb || suburb.length > 100) return fail('Add the suburb.')
   if (!/^\d{4}$/.test(x.postcode || '')) return fail('Postcode is 4 digits.')
+  let nd: Ndis | null = null
+  if (rawNd) {
+    const c = ndisCheck(rawNd, today)
+    if ('error' in c) return fail(c.error)
+    nd = c.n
+  }
   if (isR && !days.length) return fail('Pick the cleaning day.')
   if (isR && every === 'monthly' && days.length !== 1) return fail('Once a month is one day only.')
   if (dm !== 'none') {
@@ -223,8 +234,10 @@ export async function saveHome(x: HomeForm): Promise<Done> {
   if (!HM.test(x.start || '')) return fail('Add the start time.')
   if (!HM.test(x.finish || '')) return fail('Add the finish time.')
   if (x.finish <= x.start) return fail('The finish time is before the start time.')
-  const pr = await parseMoney(x.price), co = await parseMoney(x.cost)
-  if (pr === null) return fail('Add the client price per clean, including GST.')
+  // NDIS: hours (plus travel) at the NDIS price limit on the first clean or today, whichever is later. GST-free.
+  if (nd) { const he = ndisHoursCheck(nd); if (he) return fail(he) }
+  const pr = nd ? visitPrice(nd, ndisRateFor(today, first || old?.first_clean)) : await parseMoney(x.price), co = await parseMoney(x.cost)
+  if (pr === null || !(pr > 0)) return fail('Add the client price per clean, including GST.')
   if (co === null) return fail('Add the cleaner cost per clean.')
   const num = (v: string, max: number) => Math.min(Math.max(parseInt(v, 10) || 0, 0), max)
   const cleaner = x.cleaner || null
@@ -242,6 +255,7 @@ export async function saveHome(x: HomeForm): Promise<Done> {
     name: nm, phone: ph || null, email: em || null, street, suburb, postcode: x.postcode, state: STATES.includes(x.state) ? x.state : 'QLD',
     beds: num(x.beds, 12), baths: num(x.baths, 12), carpet_rooms: num(x.carpetRooms, 40), hallways: num(x.hallways, 20),
     start_time: x.start, finish_time: x.finish, cleaner_id: cleaner, price: pr, cost: co, notes: String(x.notes || '').trim().slice(0, 3000) || null,
+    ...(div === 'res' ? { ndis: nd } : {}),
   }
   if (!old) {
     const row = { ...base, division: div, kind, every: isR ? every : null, days: isR ? days : [], anchor: isR && every !== 'weekly' ? first : null, first_clean: first, status: 'active' }
@@ -258,6 +272,7 @@ export async function saveHome(x: HomeForm): Promise<Done> {
   const hist: string[] = []
   if ((old.cleaner_id || null) !== cleaner) changes.push(`cleaner ${nameOf(cleaners, old.cleaner_id)} to ${nameOf(cleaners, cleaner)}`)
   if (old.price !== pr) changes.push(`price ${cash(old.price)} to ${cash(pr)}`)
+  if (!!ndisOf(old.ndis) !== !!nd) changes.push(nd ? 'now an NDIS participant' : 'no longer an NDIS participant')
   const patch: Record<string, any> = { ...base }
   if (old.kind === 'oneoff' && isR) {
     hist.push(`Was a one-off on ${dShort(old.first_clean)}. Now ${({ weekly: 'every week', fortnightly: 'every fortnight', monthly: 'once a month' } as any)[every]} from ${dShort(first)}`)

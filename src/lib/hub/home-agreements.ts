@@ -2,6 +2,7 @@
 // An agreement reads from the home while it's a draft; when it's sent, everything shown (particulars, scope and the
 // clauses) is locked into `snap`, so a signed agreement never changes afterwards.
 import { RES_CLAUSES } from './res-clauses'
+import { ndisOf, ndisPeople, ndisClauses, ndisScope, ndisRateFor, visitPrice, hoursText, travelText, payText, termText, NDIS_ITEM, NDIS_ITEM_NAME, NDIS_TITLE, type Ndis } from './ndis'
 import { cash2, dLong, dShort, eAddsOn, eLines, eTotal, eUnits, EOL_ADDK, qAddLines, qMoney, Q_TYPE, Q_WINF, type Quote, type WinFreq } from './home-quotes'
 
 export const RES_PAY = 'Due on the day of each service; payments not made on the day incur a 10% late fee'
@@ -10,7 +11,17 @@ export const RES_TERM = 'No fixed term'
 export type DocStatus = 'draft' | 'sent' | 'signed'
 export interface Part { k: string; v: string }
 export interface ScopeBox { heading: string; items: string[] }
-export interface AgrSnap { parts: Part[]; scope: ScopeBox[]; clauses: { n: number; t: string; b: string }[] }
+export interface AgrSnap {
+  parts: Part[]; scope: ScopeBox[]; clauses: { n: number; t: string; b: string }[]
+  /** NDIS agreements only: the title, who may sign, and the plan manager's email for the signed copy. */
+  title?: string; ndis?: { participant: string; nominee: string; copyTo: string }
+}
+/** The agreement's name: an NDIS agreement carries its own, otherwise the division's. */
+export function agrTitleOf(snap: AgrSnap | null | undefined, div: 'res' | 'eol', ndis = false): string {
+  const plain = div === 'eol' ? 'End of lease service agreement' : 'Residential service agreement'
+  if (snap) return snap.title || plain          // a sent agreement keeps the name it went out with
+  return ndis && div === 'res' ? NDIS_TITLE : plain
+}
 
 /** The fields of a home an agreement reads. */
 export interface HomeLike {
@@ -18,6 +29,8 @@ export interface HomeLike {
   kind: 'recurring' | 'oneoff'; every?: string | null; days?: string[] | null; anchor?: string | null; first_clean?: string | null
   start_time?: string | null; price: number; beds?: number | null; baths?: number | null; carpet_rooms?: number | null; hallways?: number | null
   windows_price?: number | null; windows_freq?: string | null; division?: 'res' | 'eol' | null
+  /** homes.ndis: set for an NDIS participant (Residential only). */
+  ndis?: unknown; notes?: string | null
 }
 
 const DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
@@ -115,23 +128,54 @@ export function snapFromQuote(q: Quote, a: { street: string; suburb: string; pos
   return { parts, scope, clauses: RES_CLAUSES }
 }
 
-/** Snapshot for an agreement made from a client's page. */
-export function snapFromHome(h: HomeLike): AgrSnap {
+/** Snapshot for an agreement made from a client's page. `today` (Brisbane) picks the NDIS price limit. */
+export function snapFromHome(h: HomeLike, today?: string): AgrSnap {
+  const n = h.division !== 'eol' ? ndisOf(h.ndis) : null
+  if (n) return ndisSnap(h, n, today || new Date().toISOString().slice(0, 10))
   return { parts: particulars(h), scope: standardScope(h), clauses: RES_CLAUSES }
+}
+
+/** An NDIS participant's service agreement: their details, the support, hours and rate, GST-free. */
+export function ndisSnap(h: HomeLike, n: Ndis, today: string): AgrSnap {
+  const rate = ndisRateFor(today, h.first_clean)
+  const per = visitPrice(n, rate)
+  const parts: Part[] = [{ k: 'Participant', v: h.name }]
+  const people = ndisPeople(n)
+  const at = (k: string) => people.filter(p => p.k === k)
+  parts.push(...at('NDIS number'), ...at('Date of birth'), ...at('Nominee or guardian'))
+  parts.push({ k: 'Address', v: addr(h) || 'To be confirmed' }, ...at('Access and support needs'), ...at('Plan management'), ...at('Plan dates'), ...at('Support coordinator'))
+  parts.push(
+    { k: 'Support item', v: NDIS_ITEM + ' ' + NDIS_ITEM_NAME },
+    { k: 'Commencement date', v: h.first_clean ? dLong(h.first_clean) : 'To be confirmed' },
+    { k: 'Frequency', v: freqLong(h) + (h.start_time ? ', from ' + t12s(h.start_time) : '') },
+    { k: 'Hours', v: hoursText(n) + ' per visit' },
+    { k: 'Rate', v: cash2(rate) + ' per hour, GST-free (the NDIS price limit)' },
+    { k: 'Travel', v: travelText(n, rate) },
+    { k: 'Fees', v: 'Up to ' + cash2(per) + ' per visit, GST-free' },
+    { k: 'Payment', v: payText(n) },
+    { k: 'Term', v: termText(n) },
+  )
+  return {
+    title: NDIS_TITLE, parts, scope: ndisScope(homeText(h), n), clauses: ndisClauses(n),
+    ndis: { participant: h.name, nominee: n.nominee.trim(), copyTo: n.managed === 'plan' ? n.pmEmail.trim() : '' },
+  }
 }
 
 // ── rows ──────────────────────────────────────────────────────
 export interface HomeDoc {
   id: string; division: 'res' | 'eol'; ref: string; code: string; homeId: string | null; homeName: string; homeEmail: string; status: DocStatus; created: string
+  /** The agreement's name (NDIS service agreement for an NDIS participant). */
+  title: string
   sentTo: string | null; sentAt: string | null; signedBy: string | null; signedAt: string | null; fromQuote: string | null; snap: AgrSnap | null
 }
-export const DOC_COLS = 'id, division, ref, code, home_id, status, snap, created_on, sent_to, sent_at, signed_by, signed_at, from_quote, homes(name, email)'
+export const DOC_COLS = 'id, division, ref, code, home_id, status, snap, created_on, sent_to, sent_at, signed_by, signed_at, from_quote, homes(name, email, ndis)'
 const d10 = (v: string | null) => (v ? String(v).slice(0, 10) : null)
 export function docOf(r: any): HomeDoc {
   return {
-    id: r.id, division: r.division === 'eol' ? 'eol' : 'res', ref: r.ref, code: r.code, homeId: r.home_id, homeName: r.homes?.name || 'Removed client', homeEmail: r.homes?.email || '', status: r.status, created: d10(r.created_on) || '',
+    id: r.id, division: r.division === 'eol' ? 'eol' : 'res', ref: r.ref, code: r.code, homeId: r.home_id, homeName: r.homes?.name || 'Removed client', homeEmail: r.homes?.email || ndisOf(r.homes?.ndis)?.nomEmail || '', status: r.status, created: d10(r.created_on) || '',
     sentTo: r.sent_to, sentAt: d10(r.sent_at), signedBy: r.signed_by, signedAt: d10(r.signed_at), fromQuote: r.from_quote,
     snap: r.snap && Array.isArray(r.snap.parts) ? r.snap : null,
+    title: agrTitleOf(r.snap && Array.isArray(r.snap.parts) ? r.snap : null, r.division === 'eol' ? 'eol' : 'res', !!ndisOf(r.homes?.ndis)),
   }
 }
 export function docTag(d: { status: DocStatus }): [string, string] {
