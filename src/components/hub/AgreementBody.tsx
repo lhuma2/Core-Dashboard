@@ -29,7 +29,7 @@ export function AgreementBody({ ref_, snap, signedBy, signedOn, issued }: { ref_
       <div className="sigblock">
         {signedBy
           ? <><div className="sigline">{signedBy}</div><div className="sigmeta">Signed electronically on {signedOn}</div></>
-          : <div className="sigmeta">Client signature: not signed yet</div>}
+          : <div className="sigmeta">{snap.ndis ? 'Participant or nominee signature' : 'Client signature'}: not signed yet</div>}
       </div>
       <div className="sigblock"><div className="sigline">Laith Humadi</div><div className="sigmeta">For {partyParen(issuer(issued))}, Director</div></div>
     </>

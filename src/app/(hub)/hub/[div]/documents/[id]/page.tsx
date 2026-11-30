@@ -6,7 +6,6 @@ import { AgreementAdminBar } from '@/components/hub/AgreementAdminBar'
 import { dLong } from '@/lib/hub/home-quotes'
 import { loadDoc } from '@/lib/hub/docs-data'
 import { docMeta, docTag } from '@/lib/hub/home-agreements'
-import { AGRN } from '@/lib/hub/div'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,7 +21,7 @@ export default async function AgreementPage({ params }: { params: { id: string; 
     <>
       {back}
       <article className="doc">
-        <AgreementHead kicker={d.ref} title={AGRN[d.division]} />
+        <AgreementHead kicker={d.ref} title={d.snap?.title || d.title} />
         <p className={cls}>{docTag(d)[0]} · {docMeta(d)}</p>
         <AgreementAdminBar id={d.id} ref_={d.ref} code={d.code} status={d.status} email={email} client={d.homeName}
           draftNote={`This draft reads from ${d.homeName}’s page, so any change there shows here. It’s locked in when you send it.`} />

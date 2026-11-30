@@ -29,7 +29,7 @@ export default async function SignAgreementPage({ params, searchParams }: { para
   if (d.status === 'draft' || !d.snap) return bad
   const signedOn = d.signedAt ? dLong(d.signedAt) : ''
   return shell(
-    <AgreementClientPanel code={params.code} open={d.status === 'sent'} client={d.homeName} parts={d.snap.parts}
+    <AgreementClientPanel code={params.code} open={d.status === 'sent'} client={d.homeName} parts={d.snap.parts} kicker={d.snap.title || 'Service agreement'} ndis={d.snap.ndis || null}
       banner={searchParams.from === 'quote' ? 'Thank you, your quote is accepted. The last step is your service agreement: read it and sign at the bottom.' : ''}
       closedText={d.status === 'signed' ? `Signed by ${d.signedBy} on ${signedOn}. Thank you.` : ''}>
       <AgreementBody ref_={d.ref} snap={d.snap} signedBy={d.signedBy} signedOn={signedOn} issued={d.sentAt || d.created} />

@@ -1,8 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
 import type { Div } from './div'
+import { brisbaneToday } from './figures'
 import { docOf, DOC_COLS, snapFromHome, type HomeDoc, type HomeLike } from './home-agreements'
 
-const HOME_COLS = 'id, division, name, email, street, suburb, state, postcode, kind, every, days, anchor, first_clean, start_time, price, beds, baths, carpet_rooms, hallways, windows_price, windows_freq, status'
+const HOME_COLS = 'id, division, name, email, street, suburb, state, postcode, kind, every, days, anchor, first_clean, start_time, price, beds, baths, carpet_rooms, hallways, windows_price, windows_freq, status, ndis'
 const num = (v: any) => (v == null ? null : Number(v))
 export const homeLike = (h: any): HomeLike => ({ ...h, price: Number(h.price) || 0, windows_price: num(h.windows_price) })
 
@@ -28,7 +29,7 @@ export async function loadDoc(id: string, div?: Div): Promise<{ d: HomeDoc; emai
     if (h) {
       email = email || h.email || ''
       price = Number(h.price) || 0
-      if (d.status === 'draft') d.snap = snapFromHome(homeLike(h))
+      if (d.status === 'draft') d.snap = snapFromHome(homeLike(h), brisbaneToday())
     }
   }
   return { d, email, price }

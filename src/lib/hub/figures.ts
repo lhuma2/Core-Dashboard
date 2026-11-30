@@ -97,8 +97,9 @@ export interface Home {
   every?: string | null
   days: string[]
   first_clean?: string | null
-  price: number   // incl GST
+  price: number   // incl GST (an NDIS participant's price is GST-free)
   cost: number
+  ndis?: unknown
   status?: string | null
   resume_on?: string | null
   cancelled?: boolean | null
@@ -117,7 +118,7 @@ export function homeTotals(homes: Home[], today: string): Totals {
       if (h.cancelled || (h.first_clean || '').slice(0, 7) !== month) continue
       n++
       if (!priced) { noPrice++; continue }
-      rev += Number(h.price) / 1.1
+      rev += Number(h.price) / (h.ndis ? 1 : 1.1)
       cost += Number(h.cost) || 0
       continue
     }
@@ -125,7 +126,7 @@ export function homeTotals(homes: Home[], today: string): Totals {
     n++
     if (!priced) { noPrice++; continue }
     const cpm = cleansPerMonth(h)
-    rev += (Number(h.price) / 1.1) * cpm
+    rev += (Number(h.price) / (h.ndis ? 1 : 1.1)) * cpm
     cost += (Number(h.cost) || 0) * cpm
   }
   return finish(rev, cost, n, noPrice)

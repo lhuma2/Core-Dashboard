@@ -17,7 +17,7 @@ import { AGRN, asDiv, divBase } from '@/lib/hub/div'
 type Done = { ok: true; id: string; toast: string } | { ok: false; error: string }
 const NO_DB = 'Couldn’t reach the hub. Check your connection and try again.'
 const GONE = 'That agreement was removed.'
-const HOME_COLS = 'id, name, email, street, suburb, state, postcode, kind, every, days, anchor, first_clean, start_time, price, beds, baths, carpet_rooms, hallways, windows_price, windows_freq'
+const HOME_COLS = 'id, name, email, street, suburb, state, postcode, kind, every, days, anchor, first_clean, start_time, price, beds, baths, carpet_rooms, hallways, windows_price, windows_freq, division, ndis'
 
 function siteUrl(): string {
   const h = headers()
@@ -88,8 +88,8 @@ export async function sendAgreement(id: string, to: string): Promise<Done> {
   const { data: h } = await db.from('homes').select(HOME_COLS).eq('id', d.home_id).maybeSingle()
   if (!h) return { ok: false, error: 'This client was removed.' }
   if (!(Number(h.price) > 0)) return { ok: false, error: `${h.name} has no price yet. Add it on their page first.` }
-  const snap = snapFromHome({ ...h, price: Number(h.price), windows_price: h.windows_price == null ? null : Number(h.windows_price) } as HomeLike)
   const today = brisbaneToday()
+  const snap = snapFromHome({ ...h, price: Number(h.price), windows_price: h.windows_price == null ? null : Number(h.windows_price) } as HomeLike, today)
   const tested = !process.env.RESEND_API_KEY
   if (!tested) {
     const r = await sendEmail(email, `Your service agreement from Core Cleaning (${d.ref})`, signMail(h.name, d.ref, `${siteUrl()}/agree/${d.code}`))
@@ -137,14 +137,23 @@ export async function deleteAgreement(id: string): Promise<Done> {
 // ── the client signs (public page, matched by the private code) ──
 type Pub = { ok: true; message: string } | { ok: false; error: string }
 
-export async function clientSign(code: string, name: string, agree: boolean): Promise<Pub> {
+/** `as`: on an NDIS agreement, whether the participant or their nominee or guardian is signing. */
+export async function clientSign(code: string, name: string, agree: boolean, as: 'participant' | 'nominee' | '' = ''): Promise<Pub> {
   if (!/^[0-9a-f]{64}$/.test(code || '')) return { ok: false, error: 'This agreement link isn’t valid any more.' }
   const nm = String(name || '').trim().replace(/\s+/g, ' ')
   if (nm.length < 2) return { ok: false, error: 'Type your full name to sign.' }
-  if (nm.length > 200) return { ok: false, error: 'That name is too long.' }
+  if (nm.length > 120) return { ok: false, error: 'That name is too long.' }
   if (!agree) return { ok: false, error: 'Tick the box to agree.' }
   const db = createAdminClient() as any
-  const { data, error } = await db.rpc('hub_sign_home_doc', { p_code: code, p_name: nm })
+  const { data: doc } = await db.from('home_docs').select('snap, status').eq('code', code).maybeSingle()
+  const nd = doc?.snap?.ndis as undefined | { participant: string; nominee: string; copyTo: string }
+  const title = String(doc?.snap?.title || '')
+  let signer = nm
+  if (nd) {
+    if (as !== 'participant' && as !== 'nominee') return { ok: false, error: 'Choose who is signing.' }
+    if (as === 'nominee') signer = `${nm}, nominee or guardian for ${String(nd.participant || '').slice(0, 70)}`
+  }
+  const { data, error } = await db.rpc('hub_sign_home_doc', { p_code: code, p_name: signer.slice(0, 200) })
   if (error) {
     const m = String(error.message || '')
     if (m.includes('not_open') || m.includes('not_found')) return { ok: false, error: 'This agreement can’t be signed any more.' }
@@ -152,13 +161,19 @@ export async function clientSign(code: string, name: string, agree: boolean): Pr
     return { ok: false, error: 'That didn’t go through. Nothing was saved, so you can try again.' }
   }
   const ref = String(data?.ref || '')
+  const agName = title || AGRN[refDiv(ref)]
   const link = `${siteUrl()}/agree/${code}`
   if (process.env.RESEND_API_KEY) {
-    const copy = (hi: string) => mail(hi, [`${esc(nm)} signed ${AGRN[refDiv(ref)].toLowerCase()} ${esc(ref)} on ${esc(dLong(brisbaneToday()))}.`, 'You can open the signed copy, and save it as a PDF, here:'], 'Open the signed agreement', link)
+    const copy = (hi: string) => mail(hi, [`${esc(signer)} signed ${esc(agName.toLowerCase())} ${esc(ref)} on ${esc(dLong(brisbaneToday()))}.`, 'You can open the signed copy, and save it as a PDF, here:'], 'Open the signed agreement', link)
     if (data?.sent_to) await sendEmail(data.sent_to, `Your signed service agreement (${ref})`, copy(first(nm))).catch(() => {})
+    // NDIS, plan-managed: the plan manager gets the signed copy too, so they can pay the invoices.
+    if (nd?.copyTo && EMAIL_RE.test(nd.copyTo) && nd.copyTo.toLowerCase() !== String(data?.sent_to || '').toLowerCase())
+      await sendEmail(nd.copyTo, `Signed NDIS service agreement for ${nd.participant} (${ref})`, mail('there', [
+        `${esc(nd.participant)}’s NDIS service agreement with Core Cleaning (${esc(ref)}) was signed by ${esc(signer)} on ${esc(dLong(brisbaneToday()))}. You’re receiving a copy as their plan manager.`,
+        'You can open the signed agreement, and save it as a PDF, here:'], 'Open the signed agreement', link)).catch(() => {})
     await sendEmail(BRAND.email, `${nm} signed ${ref}`, copy('Laith')).catch(() => {})
   }
-  await sendPushToRole('admin', { title: `${nm} signed ${ref}`, body: `Their ${AGRN[refDiv(ref)].toLowerCase()} is signed.`, url: divBase(refDiv(ref)) + '/documents?show=signed' }).catch(() => {})
+  await sendPushToRole('admin', { title: `${nm} signed ${ref}`, body: `Their ${agName.toLowerCase()} is signed.`, url: divBase(refDiv(ref)) + '/documents?show=signed' }).catch(() => {})
   refresh()
-  return { ok: true, message: `Thank you, ${first(nm)}. Your agreement is signed. A signed copy is on its way to your email, and you can save it below.` }
+  return { ok: true, message: `Thank you, ${first(nm)}. The agreement is signed. A signed copy is on its way to your email${nd?.copyTo ? ' and the plan manager’s' : ''}, and you can save it below.` }
 }
