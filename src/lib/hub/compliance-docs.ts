@@ -37,3 +37,26 @@ export function publicDoc(slug: string): ComplianceDoc | undefined {
   const d = OLD_SLUGS[s] ? docById(OLD_SLUGS[s]) : docBySlug(s)
   return d && d.group !== 2 ? d : undefined
 }
+
+/** SWMS by type of clean: picking a type ticks these in the Compliance pack, ready to download as one PDF. Every
+ *  type gets the general chemical, manual handling and slip SWMS (002, 003, 004) as well as its own. */
+const BASE_SWMS = ['SWMS 002', 'SWMS 003', 'SWMS 004']
+export const SWMS_JOBS: { key: string; name: string; label: string; ids: string[] }[] = [
+  { key: 'office', name: 'Office', label: 'Office cleaning', ids: ['SWMS 001', ...BASE_SWMS] },
+  { key: 'clinic', name: 'Medical clinic', label: 'Medical clinic cleaning', ids: ['SWMS 001', ...BASE_SWMS, 'SWMS 006'] },
+  { key: 'post-construction', name: 'Post-construction', label: 'Post-construction cleaning', ids: [...BASE_SWMS, 'SWMS 007', 'SWMS 012'] },
+  { key: 'end-of-lease', name: 'End of lease', label: 'End of lease cleaning', ids: [...BASE_SWMS, 'SWMS 008', 'SWMS 011'] },
+  { key: 'residential', name: 'Residential', label: 'Residential cleaning', ids: [...BASE_SWMS, 'SWMS 009'] },
+  { key: 'strip-seal', name: 'Strip and seal', label: 'Vinyl floor strip and seal', ids: [...BASE_SWMS, 'SWMS 006', 'SWMS 010'] },
+  { key: 'carpet', name: 'Carpet steam clean', label: 'Carpet steam cleaning', ids: [...BASE_SWMS, 'SWMS 011'] },
+  { key: 'windows', name: 'Windows', label: 'Window cleaning', ids: [...BASE_SWMS, 'SWMS 007'] },
+  { key: 'pressure-washing', name: 'Pressure washing', label: 'Pressure washing', ids: [...BASE_SWMS, 'SWMS 005'] },
+]
+export const swmsJob = (key: string) => SWMS_JOBS.find(j => j.key === key)
+/** Only SWMS, in the pack's order, no repeats ("SWMS 001" or "swms-001"). */
+export const swmsOnly = (ids: string[]): ComplianceDoc[] => {
+  const want = new Set(ids.map(i => docSlug(String(i))))
+  return COMPLIANCE_DOCS.filter(d => d.group === 0 && want.has(docSlug(d.id)))
+}
+/** "Core Cleaning SWMS - Post-construction cleaning.pdf" */
+export const swmsPackName = (jobKey: string) => `Core Cleaning SWMS - ${swmsJob(jobKey)?.label || 'Selected'}.pdf`

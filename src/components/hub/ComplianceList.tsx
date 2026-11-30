@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Chev, Close } from './icons'
 import { saveSet, removeSet, shareLink, emailDocs } from '@/actions/hub-compliance'
-import { COMPLIANCE_DOCS, DOC_GROUPS, GROUP_ORDER, QUICK_SETS, docSlug } from '@/lib/hub/compliance-docs'
+import { COMPLIANCE_DOCS, DOC_GROUPS, GROUP_ORDER, QUICK_SETS, SWMS_JOBS, docSlug, swmsJob, swmsPackName } from '@/lib/hub/compliance-docs'
 
 const NO_DB = 'Couldn’t reach the hub. Check your connection and try again.'
 const Tick = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>
@@ -93,13 +93,24 @@ export function ComplianceList({ saved }: { saved: { id: string; name: string; i
   const { setToast, el } = useToast()
   const ids = COMPLIANCE_DOCS.filter(d => picked[d.id]).map(d => d.id)
   const sets = [...QUICK_SETS.map(s => ({ ...s, id: '' })), ...saved]
-  const pick = (list: string[]) => { const p: Record<string, boolean> = {}; list.forEach(i => { p[i] = true }); setPicked(p); setSelecting(true); setNaming(false); setShare(null) }
+  // SWMS for a type of clean: picking a type ticks its SWMS, ready to download as one PDF (SWMS only)
+  const [job, setJob] = useState<string | null>(null)
+  const [sw, setSw] = useState<Record<string, boolean>>({})
+  const swIds = COMPLIANCE_DOCS.filter(d => d.group === 0 && sw[d.id]).map(d => d.id)
+  const jobName = job ? swmsJob(job)?.name || 'your selection' : ''
+  const packHref = `/hub/compliance/swms-pack/pdf?job=${encodeURIComponent(job || '')}&ids=${swIds.map(docSlug).join(',')}`
+  const pickJob = (key: string) => {
+    if (job === key) { setJob(null); setSw({}); return }
+    const p: Record<string, boolean> = {}; (swmsJob(key)?.ids || []).forEach(i => { p[i] = true })
+    setJob(key); setSw(p); setSelecting(false); setPicked({}); setNaming(false); setShare(null)
+  }
+  const pick = (list: string[]) => { setJob(null); setSw({}); const p: Record<string, boolean> = {}; list.forEach(i => { p[i] = true }); setPicked(p); setSelecting(true); setNaming(false); setShare(null) }
 
   return (
     <>
       <div className="titlerow">
         <h1 className="greet">Compliance pack</h1>
-        <button type="button" className="btn log" onClick={() => { setSelecting(!selecting); setPicked({}); setNaming(false); setShare(null) }}>{selecting ? 'Done' : 'Select'}</button>
+        <button type="button" className="btn log" onClick={() => { setSelecting(!selecting); setPicked({}); setNaming(false); setShare(null); setJob(null); setSw({}) }}>{selecting ? 'Done' : 'Select'}</button>
       </div>
       <p className="sub"><span>{COMPLIANCE_DOCS.length} documents, carried over from your current hub</span></p>
       <div className="sets" role="group" aria-label="Quick sets">
@@ -110,13 +121,27 @@ export function ComplianceList({ saved }: { saved: { id: string; name: string; i
           </span>
         ))}
       </div>
+      <div className="jobpick">
+      <span className="setslbl">SWMS for a job</span>
+      <div className="sets jobsets" role="group" aria-label="SWMS for a type of clean">
+        {SWMS_JOBS.map(j => (
+          <button key={j.key} type="button" className={job === j.key ? 'chip on' : 'chip'} aria-pressed={job === j.key} onClick={() => pickJob(j.key)}>{j.name} <span className="ccount">{j.ids.length}</span></button>
+        ))}
+        <button type="button" className={job === '' ? 'chip on' : 'chip'} aria-pressed={job === ''} onClick={() => pickJob('')}>Choose my own</button>
+      </div>
+      </div>
       {GROUP_ORDER.map(gi => {
         const docs = COMPLIANCE_DOCS.filter(d => d.group === gi)
         return (
           <section className="cgroup" key={gi} aria-label={DOC_GROUPS[gi]}>
             <h2 className="cgh">{DOC_GROUPS[gi]} <span className="ccount">{docs.length}</span></h2>
             <div className="list">
-              {docs.map(d => selecting ? (
+              {docs.map(d => job !== null && gi === 0 ? (
+                <button key={d.id} type="button" className="drow" aria-pressed={!!sw[d.id]} onClick={() => setSw(p => { const n = { ...p }; if (n[d.id]) delete n[d.id]; else n[d.id] = true; return n })}>
+                  <span className={sw[d.id] ? 'box on' : 'box'} aria-hidden="true"><Tick /></span>
+                  <span className="dcode">{d.code}</span><span className="dtitle">{d.title}</span><Chev />
+                </button>
+              ) : selecting ? (
                 <button key={d.id} type="button" className="drow" aria-pressed={!!picked[d.id]} onClick={() => setPicked(p => { const n = { ...p }; if (n[d.id]) delete n[d.id]; else n[d.id] = true; return n })}>
                   <span className={picked[d.id] ? 'box on' : 'box'} aria-hidden="true"><Tick /></span>
                   <span className="dcode">{d.code}</span><span className="dtitle">{d.title}</span><Chev />
@@ -148,6 +173,15 @@ export function ComplianceList({ saved }: { saved: { id: string; name: string; i
               <button type="button" className="btn call" disabled={!ids.length} onClick={() => setShare(ids)}>Share</button>
             </>
           )}
+        </div>
+      )}
+      {job !== null && (
+        <div className="selbar" data-testid="swms-bar">
+          <span className="selcount">{swIds.length === 0 ? 'Tick the SWMS to include' : `${swIds.length} SWMS${job ? ' for ' + jobName : ''}`}</span>
+          <button type="button" className="btn log" onClick={() => { setJob(null); setSw({}) }}>Clear</button>
+          {swIds.length
+            ? <a className="btn call" href={packHref} download={swmsPackName(job)}>Download as one PDF</a>
+            : <button type="button" className="btn call" disabled>Download as one PDF</button>}
         </div>
       )}
       {share && <ShareSheet ids={share} onClose={() => setShare(null)} onToast={setToast} />}
