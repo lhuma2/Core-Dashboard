@@ -11,6 +11,7 @@ import { sendPushToRole } from '@/lib/push'
 import { crewMe, loadCrewJob, type Me } from '@/lib/crew/data'
 import { advance, cap, dateLabel, MAXPH, parseKey, t12, type CrewJob } from '@/lib/crew/jobs'
 import { divBase } from '@/lib/hub/div'
+import { invoiceFinished } from '@/lib/hub/xero-invoices'
 
 type R<T = {}> = ({ ok: true } & T) | { ok: false; error: string }
 const OFFLINE = 'That didn’t save. Check your signal and try again.'
@@ -117,6 +118,8 @@ export async function finishClean(key: string, photos: number): Promise<R<{ toas
     if (job.kind === 'eol' || (await db.from('homes').select('kind').eq('id', k.id).maybeSingle()).data?.kind === 'oneoff') await db.from('homes').update({ done: true }).eq('id', k.id)
     await db.from('home_history').insert({ home_id: k.id, date: brisbaneToday(), text: line.slice(0, 1000) })
   }
+  // the draft invoice in Xero (homes, End of Lease, commercial one-offs; once per clean)
+  await invoiceFinished({ homeId: k.t === 'h' ? k.id : null, serviceId: k.t === 's' ? k.id : null, iso: job.iso, jobId: job.jobId })
   if (missed.length) {
     const what = missed.join(' and ')
     const body = `${me.name} finished ${job.name} on ${dateLabel(job.iso)} without ${what}. It moves to the next clean.`

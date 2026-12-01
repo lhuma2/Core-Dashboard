@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { loadDashboard } from '@/lib/hub/dashboard-data'
 import { greeting, money, type Totals } from '@/lib/hub/figures'
-import { Chev, Building, House, Key, People, Shield, Warning, Star, Chat } from '@/components/hub/icons'
+import { Chev, Building, House, Key, People, Shield, Warning, Star, Chat, Receipt } from '@/components/hub/icons'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +16,7 @@ const LINKS: Record<string, string | null> = {
   problems: '/hub/problems',
   requests: '/hub/commercial/requests',
   surveys: '/hub/commercial/surveys',
+  invoices: '/hub/invoices',
 }
 
 /** A dashboard card: a link when its screen exists, otherwise a plain box. */
@@ -128,6 +129,19 @@ export default async function HubDashboard() {
           <div className="stat compstat">
             <div className="lbl">Need you</div>
             <div className="sval" data-testid="requests-new">{d.requestsNew}</div>
+          </div>
+        </Card>
+        <Card className={d.invoices.toSend || d.invoices.problems ? 'card comp prob invc has' : 'card comp prob invc'} href={LINKS.invoices}
+          label={`Invoices: ${d.invoices.toSend} drafts to send, ${money(Math.round(d.invoices.total))}${d.invoices.problems ? `, ${d.invoices.problems} need a look` : ''}.`}>
+          <div className="chead">
+            <span className="icon" style={{ background: '#e4eefb', color: '#1f5aa6' }}><Receipt /></span>
+            <span className="cname">Invoices</span>
+            {d.invoices.problems > 0 && <span className="total invwarn">{d.invoices.problems} need a look</span>}
+            <Arrow href={LINKS.invoices} />
+          </div>
+          <div className="stat compstat">
+            <div className="lbl">To send in Xero</div>
+            <div className="sval" data-testid="invoices-to-send">{d.invoices.toSend}{d.invoices.toSend > 0 && <span className="margin">{money(Math.round(d.invoices.total))}</span>}</div>
           </div>
         </Card>
         <Card className={svCls} href={LINKS.surveys}
