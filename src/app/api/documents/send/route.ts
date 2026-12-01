@@ -1,15 +1,14 @@
-﻿import { BRAND } from '@/config/brand'
+import { BRAND } from '@/config/brand'
 import { NextResponse } from 'next/server'
 import React from 'react'
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { renderDocumentPdf } from '@/lib/documents/pdf'
 import { ProposalDocument } from '@/components/documents/render/ProposalDocument'
-import { CapabilityDocument } from '@/components/documents/render/CapabilityDocument'
+import { capabilityStatement } from '@/lib/hub/capability'
 import { AgreementDocument } from '@/components/documents/render/AgreementDocument'
 import { withProposalDefaults } from '@/lib/documents/proposal'
 import { withAgreementDefaults } from '@/lib/documents/agreement'
-import { DEFAULT_CAPABILITY } from '@/lib/documents/capability'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -56,8 +55,8 @@ export async function POST(req: Request) {
 
   if (!isAgreement && attachCapability) {
     try {
-      const capPdf = await renderDocumentPdf(React.createElement(CapabilityDocument, { data: DEFAULT_CAPABILITY }))
-      attachments.push({ filename: 'Core Cleaning Capability Statement.pdf', content: capPdf })
+      const capPdf = await capabilityStatement()
+      if (capPdf) attachments.push({ filename: 'Core Cleaning Capability Statement.pdf', content: capPdf })
     } catch { /* optional */ }
   }
 
