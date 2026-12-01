@@ -63,7 +63,7 @@ function capEmail(l: any, kind: 'walkthrough' | 'follow_up', site: string): { su
        'If anything comes up before then, call me on 0407 026 360 or just reply here.']
     : ['Thanks for taking my call today. As promised, I’ve attached Core Cleaning’s capability statement so you can see what we do.',
        'Have a look when you get a moment. If you’d like a free site visit and a fixed monthly price, just reply here or call me on 0407 026 360.']
-  const subject = `Core Cleaning capability statement for ${l.business_name}`
+  const subject = 'Core Cleaning QLD - Follow up on our call'
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;color:#13201a;font-size:15px;line-height:1.5">
   <p>${esc(hi)}</p>${lines.map(x => `<p>${esc(x)}</p>`).join('')}
   <p>Kind regards,</p>

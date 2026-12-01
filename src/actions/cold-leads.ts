@@ -1,6 +1,7 @@
-﻿'use server'
+'use server'
 
 import { BRAND } from '@/config/brand'
+import { capabilityStatement } from '@/lib/hub/capability'
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -405,26 +406,9 @@ async function loadStaticAsset(assetPath: string): Promise<Buffer | null> {
   }
 }
 
-// The capability statement is user-editable via Documents → Company documents,
-// so it lives in Supabase Storage, not the git-bundled static copy — pull
-// whichever was uploaded most recently. Falls back to the bundled PDF only if
-// nothing has ever been uploaded there.
+// The capability statement is the one 2-page PDF the whole portal uses (src/lib/hub/capability.ts).
 async function loadCapabilityStatement(): Promise<Buffer | null> {
-  try {
-    const db = createAdminClient() as any
-    const { data } = await db
-      .from('company_documents')
-      .select('file_url')
-      .eq('name', 'Capability Statement')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    if (data?.file_url) {
-      const res = await fetch(data.file_url)
-      if (res.ok) return Buffer.from(await res.arrayBuffer())
-    }
-  } catch { /* fall through to the bundled copy */ }
-  return loadStaticAsset('src/lib/documents/assets/capability-statement.pdf')
+  return capabilityStatement()
 }
 
 export async function sendIntroEmailAction(id: string, scheduleFollowUp = false) {

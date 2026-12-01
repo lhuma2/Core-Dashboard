@@ -1,4 +1,4 @@
-﻿// Shared "prospect email" builders — the post-conversation capability-statement
+// Shared "prospect email" builders — the post-conversation capability-statement
 // intro email and its light follow-up. Used by both the cold-call deck and the
 // pipeline lead profile so the copy and sending behaviour stay identical.
 // Plain module (not a server action file) so it can export helpers + constants.
@@ -67,16 +67,9 @@ export async function sendThreadedEmail(opts: {
 // Render the capability statement PDF as an attachment (best-effort — callers
 // should still send if this returns undefined).
 export async function buildCapabilityAttachment(): Promise<{ filename: string; content: Buffer }[] | undefined> {
-  try {
-    const React = (await import('react')).default
-    const { renderDocumentPdf } = await import('@/lib/documents/pdf')
-    const { CapabilityDocument } = await import('@/components/documents/render/CapabilityDocument')
-    const { DEFAULT_CAPABILITY } = await import('@/lib/documents/capability')
-    const pdf = await renderDocumentPdf(React.createElement(CapabilityDocument, { data: DEFAULT_CAPABILITY as any }))
-    return [{ filename: 'Core Cleaning Capability Statement.pdf', content: pdf }]
-  } catch {
-    return undefined
-  }
+  const { capabilityStatement } = await import('@/lib/hub/capability')
+  const pdf = await capabilityStatement()
+  return pdf ? [{ filename: 'Core Cleaning Capability Statement.pdf', content: pdf }] : undefined
 }
 
 export interface Prospect { businessName: string; contactName: string | null; suburb: string | null }
