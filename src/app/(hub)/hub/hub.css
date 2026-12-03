@@ -998,3 +998,20 @@
 .hub .calcuse{min-height:34px;font-size:12px;padding:0 12px}
 .hub .cphead>.btn{min-height:34px;font-size:12px;padding:0 12px}
 }
+
+/* Quote PDF: cover fills page 1, then scope, terms, price and contact flow on together (no forced page per section) */
+@media print{
+.hub .qdoc .pcover{box-sizing:border-box;height:266mm;min-height:0;break-after:page}
+.hub .wrap:has(.qdoc){padding:0!important}
+.hub .qdoc .ppage{break-after:auto;padding:0;font-size:13px}
+.hub .qdoc .ppage+.ppage{margin-top:6mm;padding-top:5mm;border-top:1px solid #e3e6ea}
+.hub .qdoc .pterms{gap:12px 32px}
+.hub .qdoc .pfootsig{margin-top:14px}
+.hub .qdoc .pfoot{margin-top:14px;break-before:avoid}
+.hub .qdoc .ppage+.ppage .pdhead{display:none}
+.hub .qdoc .pdhead{margin-bottom:14px}
+.hub .qdoc .ppage:nth-of-type(3){break-before:page;margin-top:0;padding-top:0;border-top:0}
+.hub .qdoc .ppage:nth-of-type(3) .pdhead{display:flex}
+.hub .qdoc .ph2{font-size:24px;margin-bottom:12px;break-after:avoid}
+.hub .qdoc .pgroup,.hub .qdoc .pterms>div,.hub .qdoc .pprice,.hub .qdoc .paddon,.hub .qdoc .pcharges,.hub .qdoc .pfootsig,.hub .qdoc .pexcl{break-inside:avoid}
+}

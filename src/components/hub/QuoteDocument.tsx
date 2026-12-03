@@ -12,7 +12,9 @@ export function QuoteDocument({ d }: { d: QuoteDoc }) {
     </div>
   )
   return (
-    <div className="pdoc">
+    <div className="pdoc qdoc">
+      {/* Printing: A4 with even margins, so the cover fills page 1 and the rest flows on without half-empty pages. */}
+      <style>{'@media print{@page{size:A4;margin:12mm}html,body{background:#fff!important}}'}</style>
       <section className="pcover qcover">
         <div className="pctop">
           {/* eslint-disable-next-line @next/next/no-img-element */}
