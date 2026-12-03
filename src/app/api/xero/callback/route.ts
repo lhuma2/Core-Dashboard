@@ -1,14 +1,15 @@
 ﻿import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAdmin } from '@/lib/require-admin'
 
 export const dynamic = 'force-dynamic'
 
-const XERO_TOKEN_URL      = 'https://identity.xero.com/connect/token'
-const XERO_CONNECTIONS_URL = 'https://api.xero.com/connections'
+const XERO_TOKEN_URL      = (process.env.XERO_IDENTITY_ORIGIN || 'https://identity.xero.com') + '/connect/token'
+const XERO_CONNECTIONS_URL = (process.env.XERO_API_ORIGIN || 'https://api.xero.com') + '/connections'
 
 function fail(request: NextRequest, reason: string) {
   console.error('[xero/callback] failed:', reason)
-  return NextResponse.redirect(new URL(`/dashboard?xero=error&reason=${reason}`, request.url))
+  return NextResponse.redirect(new URL(`/hub/invoices?xero=error&reason=${encodeURIComponent(reason)}`, request.url))
 }
 
 export async function GET(request: NextRequest) {
@@ -16,16 +17,18 @@ export async function GET(request: NextRequest) {
   const code  = searchParams.get('code')
   const error = searchParams.get('error')
 
-  // Log ALL params Xero sent back so we can diagnose failures
-  console.log('[xero/callback] ALL params:', Object.fromEntries(searchParams.entries()))
   console.log('[xero/callback] code:', !!code, 'error:', error)
 
   if (error) return fail(request, error)
   if (!code)  return fail(request, 'missing_code')
+  // the same admin who pressed Connect, coming back from the same browser
+  if (await requireAdmin()) return fail(request, 'not_signed_in')
+  const state = searchParams.get('state')
+  if (!state || request.cookies.get('xero_oauth_state')?.value !== state) return fail(request, 'state_mismatch')
 
   const clientId     = process.env.XERO_CLIENT_ID!
   const clientSecret = process.env.XERO_CLIENT_SECRET!
-  const redirectUri  = process.env.XERO_REDIRECT_URI!
+  const redirectUri  = new URL('/api/xero/callback', request.url).toString()  // same as Connect sent
   const credentials  = Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
 
   // Exchange code for tokens
@@ -45,7 +48,7 @@ export async function GET(request: NextRequest) {
     })
 
     const body = await tokenRes.text()
-    console.log('[xero/callback] token status:', tokenRes.status, body.slice(0, 300))
+    console.log('[xero/callback] token status:', tokenRes.status)
 
     if (!tokenRes.ok) return fail(request, 'token_exchange_failed')
     tokenData = JSON.parse(body)
@@ -64,7 +67,10 @@ export async function GET(request: NextRequest) {
     if (connRes.ok) {
       const list: any[] = await connRes.json()
       console.log('[xero/callback] tenants found:', list.length)
-      if (list[0]) tenant = { tenantId: list[0].tenantId, tenantName: list[0].tenantName ?? 'Core Cleaning' }
+      // the company's organisation (Core Cleaning QLD Pty Ltd) if more than one was ticked, never the old sole trader one
+      const orgs = list.filter((t: any) => !t.tenantType || t.tenantType === 'ORGANISATION')
+      const pick = orgs.find((t: any) => /qld/i.test(t.tenantName || '')) ?? orgs[0]
+      if (pick) tenant = { tenantId: pick.tenantId, tenantName: pick.tenantName ?? 'Core Cleaning' }
     }
   } catch (err) {
     console.error('[xero/callback] connections error:', err)
@@ -92,5 +98,7 @@ export async function GET(request: NextRequest) {
   }
 
   console.log('[xero/callback] connected:', tenant.tenantName)
-  return NextResponse.redirect(new URL('/dashboard?xero=connected', request.url))
+  const done = NextResponse.redirect(new URL('/hub/invoices?xero=connected', request.url))
+  done.cookies.delete('xero_oauth_state')
+  return done
 }

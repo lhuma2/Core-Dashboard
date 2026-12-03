@@ -11,7 +11,7 @@ export async function loadDashboard(now: Date = new Date()) {
   const supabase = createClient() as any
   const today = brisbaneToday(now)
 
-  const [clientsQ, servicesQ, addonsQ, homesQ, cleanersQ, issuesQ, surveysQ, reqQ, packsQ] = await Promise.all([
+  const [clientsQ, servicesQ, addonsQ, homesQ, cleanersQ, issuesQ, surveysQ, reqQ, packsQ, invQ] = await Promise.all([
     supabase.from('clients').select('id, status, resume_on, surveys_off, survey_snooze_until'),
     supabase.from('client_services').select('id, client_id, days, every, price, cost, first_clean'),
     supabase.from('client_addons').select('service_id, freq, price, cost'),
@@ -23,6 +23,8 @@ export async function loadDashboard(now: Date = new Date()) {
     supabase.from('client_requests').select('id', { count: 'exact', head: true }).eq('status', 'new'),
     // cleaners sent the pack who haven't signed yet are on the team too (none before test-db update 069)
     supabase.from('cleaner_packs').select('region').is('profile_id', null),
+    // draft invoices in Xero still to send, and any that couldn't be made (none before update 078)
+    supabase.from('job_invoices').select('amount, status').in('status', ['draft', 'queued', 'working', 'failed']),
   ])
   const failed = [clientsQ, servicesQ, addonsQ, homesQ, cleanersQ, issuesQ, surveysQ].find(q => q.error)
   if (failed) throw new Error(failed.error.message)
@@ -62,6 +64,13 @@ export async function loadDashboard(now: Date = new Date()) {
     compliance: COMPLIANCE_DOCS.length,
     problemsOpen: issuesQ.count ?? 0,
     requestsNew: reqQ.error ? 0 : reqQ.count ?? 0,
+    invoices: invCard(invQ.error ? [] : invQ.data || []),
     surveys: surveyCard(surveyClients, surveys, today),
   }
+}
+
+/** Invoices card: drafts to send (count and total incl GST) and ones that need a look. */
+export function invCard(rows: { amount: any; status: string }[]) {
+  const drafts = rows.filter(r => r.status === 'draft')
+  return { toSend: drafts.length, total: drafts.reduce((s, r) => s + (Number(r.amount) || 0), 0), problems: rows.length - drafts.length }
 }

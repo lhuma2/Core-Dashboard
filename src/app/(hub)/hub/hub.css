@@ -998,6 +998,45 @@
 .hub .calcuse{min-height:34px;font-size:12px;padding:0 12px}
 .hub .cphead>.btn{min-height:34px;font-size:12px;padding:0 12px}
 }
+/* Invoices: Xero drafts and the phone reminder */
+.hub .invsets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:4px}
+.hub .invset{background:#fff;border:1px solid #dfe6e2;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.hub .invsethead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px}
+.hub .invnote{margin:0;font-size:13px;color:#4d5c55;line-height:1.45}
+.hub .invnote.strong{color:#7a4b00;background:#fff3d6;border-radius:8px;padding:8px 10px}
+.hub .invtotal{margin:10px 0 0;font-size:13px;color:#4d5c55}
+.hub .probcard.inv{border-left-color:#1f5aa6}
+.hub .probcard.inv.sent{border-left-color:#149e76}
+.hub .probcard.inv.gone,.hub .probcard.inv.skipped{border-left-color:#9fb2a9;opacity:.85}
+.hub .probcard.inv.failed,.hub .probcard.inv.queued,.hub .probcard.inv.working{border-left-color:#d97706}
+.hub .invhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:15px;min-width:0}
+.hub .invhead strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.hub .invamt{font-weight:700;white-space:nowrap}
+.hub .probcard.inv .probmeta .tag{margin-left:4px;vertical-align:1px}
+.hub .invdesc{font-size:13px;color:#3d4b45;overflow-wrap:anywhere}
+.hub .inverr{margin:0;font-size:13px;color:#8a1c12;background:#fdecea;border-radius:8px;padding:6px 10px;overflow-wrap:anywhere}
+.hub .card.invc.has{border-color:#b9cdea}
+@container (max-width:700px){
+.hub .invsets{grid-template-columns:minmax(0,1fr);gap:8px}
+.hub .invset{padding:10px 12px;gap:6px;border-radius:10px}
+.hub .invsethead{font-size:14px}
+.hub .invnote,.hub .invtotal,.hub .invdesc,.hub .inverr{font-size:12px}
+.hub .invhead{font-size:14px}
+}
+.hub .total.invwarn{color:#b45309;font-weight:600}
+/* dashboard with the Invoices card: requests + invoices share a row, surveys take the full row below */
+.hub .duo .card.invc{grid-column:span 2}
+.hub .duo .card.invc ~ .card.svdc{grid-column:1/-1}
+@container (max-width:700px){.hub .duo .card.invc,.hub .duo .card.invc ~ .card.svdc{grid-column:auto}}
+@container (max-width:700px){
+.hub .probcard.inv{padding:8px 10px;gap:3px}
+.hub .probcard.inv .probacts{margin-top:2px}
+.hub .probcard.inv .btn,.hub .invset .btn{min-height:34px;padding:6px 12px;font-size:12px;border-radius:8px}
+.hub .probcard.inv .tag,.hub .invset .tag{font-size:10px;padding:1px 6px}
+.hub .invlist{gap:8px}
+}
+.hub .invtotal{color:#3d4b45}
+.hub .card.invc.has .sval{color:#1f5aa6}
 
 /* Quote PDF: cover fills page 1, then scope, terms, price and contact flow on together (no forced page per section) */
 @media print{
