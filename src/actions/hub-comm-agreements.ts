@@ -286,10 +286,20 @@ export async function clientSignAgreement(code: string, f: SignForm): Promise<{ 
   }
   const site = siteUrl()
   const asked = det.reqs.length ? ` They asked for: ${det.reqs.map(k => AS_REQ_SHORT[k]).join(', ')}.` : ''
-  // the client's portal login, once there's a client record to link it to (otherwise it's made at Set up as client)
-  let login = ''
-  if (!spec && d.clientId) {
-    const lg = await makeClientLogin(d.clientId, det.name, det.email, site, +today.slice(0, 4))
+  // the client's portal login, once there's a client record to link it to. Someone who isn't a client yet is set up
+  // as one now (from the accepted proposal and what they signed), which makes their login too.
+  let login = '', autoSet = false
+  let clientId = d.clientId
+  if (!spec && !clientId && d.proposalId) {
+    const { autoSetUpSigned } = await import('@/lib/hub/setup-from-proposal')
+    const r = await autoSetUpSigned(db, d.proposalId, det, today).catch(() => ({ ok: false as const, why: 'failed' as const }))
+    if (r.ok) {
+      autoSet = true; clientId = r.clientId
+      const { data: pr } = await db.from('profiles').select('email').eq('linked_client_id', r.clientId).eq('role', 'client').limit(1)
+      if (pr?.length) login = ` ${det.name.split(' ')[0]} gets a welcome email with their client portal login at ${pr[0].email}.`
+    }
+  } else if (!spec && clientId) {
+    const lg = await makeClientLogin(clientId, det.name, det.email, site, +today.slice(0, 4))
     if (lg.ok && lg.made) {
       await db.from('agreements').update({ portal: { email: lg.email, first: lg.first, sentAt: today } }).eq('id', d.id)
       login = ` ${lg.first} gets a welcome email with their client portal login at ${lg.email}.`
@@ -308,12 +318,12 @@ export async function clientSignAgreement(code: string, f: SignForm): Promise<{ 
     await sendEmail(BRAND.email, `${d.client} signed ${d.ref}`, `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5">
   <p><strong>${esc(det.name)}</strong> (${esc(det.position)}) signed the ${esc(d.client)} ${what} ${esc(d.ref)}.</p>
   <p>${spec ? `${esc(works)} booked for ${esc(dLong(det.start))}.${d.clientId ? ' Assign a cleaner in the timetable.' : ''}` : `Preferred first clean ${esc(dLong(det.start))}.`}${esc(asked)}</p>
-  ${!d.clientId && d.proposalId ? `<p>Next: press Set up as client on the proposal in Documents${spec ? ' (it adds them with the works as a one-off clean, so you can assign cleaners)' : ''}.</p>` : ''}
+  ${autoSet ? `<p>${esc(d.client)} is now set up as a client.${esc(login)} Next: open their client page to assign a cleaner and set the cleaner cost (it's $0 until you do).</p>` : !d.clientId && d.proposalId ? `<p>Next: press Set up as client on the proposal in Documents${spec ? ' (it adds them with the works as a one-off clean, so you can assign cleaners)' : ''}.</p>` : ''}
   <p><a href="${view}">Signed copy</a></p></div>`).catch(() => {})
   }
   await sendPushToRole('admin', {
     title: `${d.client} signed ${d.ref}`,
-    body: spec ? `${works} booked for ${dLong(det.start)}.` + (d.clientId ? ' Assign a cleaner.' : ' Set them up as a client to assign cleaners.') : `Starting ${dLong(det.start)}.` + (d.clientId ? '' : ' Set them up as a client.') + asked,
+    body: spec ? `${works} booked for ${dLong(det.start)}.` + (d.clientId ? ' Assign a cleaner.' : ' Set them up as a client to assign cleaners.') : `Starting ${dLong(det.start)}.` + (autoSet ? ' Set up as a client: assign a cleaner and their cost.' : d.clientId ? '' : ' Set them up as a client.') + asked,
     url: '/hub/commercial/documents?sec=agreements',
   }).catch(() => {})
   refresh()
