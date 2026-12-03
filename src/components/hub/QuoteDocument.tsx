@@ -64,8 +64,8 @@ export function QuoteDocument({ d }: { d: QuoteDoc }) {
           <div className="pamt"><div className="pamtrow"><b>{d.price}</b><span className="per">{d.per}</span></div><span className="gst">Incl. GST</span></div>
         </div>
         {d.addons.length > 0 && <p className="pp paddlead">{d.addonsLead}</p>}
-        {d.addons.map(a => (
-          <div className="paddon" key={a.name}>
+        {d.addons.map((a, ai) => (
+          <div className="paddon" key={ai}>
             <div>
               <div className="pkick g">Add-on: {a.name}</div>
               {a.desc && <div>{a.desc}</div>}

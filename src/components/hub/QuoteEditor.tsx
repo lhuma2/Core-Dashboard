@@ -10,8 +10,8 @@ import { setFlash } from '@/lib/hub/flash'
 import { useDiv } from '@/lib/hub/use-div'
 import { hrsText, quoteCalc, resWindowsPrice, RES_CARPET_ROOM } from '@/lib/hub/price-calc'
 import {
-  EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, standardAddItems, webRows,
-  type EolAdd, type Quote, type QEvery, type WinFreq,
+  EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, standardAddItems, webRows, EXTRA_PRESETS,
+  type EolAdd, type Quote, type QEvery, type ResExtra, type WinFreq,
 } from '@/lib/hub/home-quotes'
 
 const X = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -79,6 +79,9 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
   const terms = eol ? EOL_TERMS : residentialTermsGlance(q.type, q.every)
   const stdScope = (y: Quote) => (y.type === 'eol' ? eolScope(y.eol?.garage, y.eol?.balcony) : residentialScope(y.type))
   const setAdd = (ai: number, fn: (a: EolAdd, y: Quote) => void) => set(y => { if (y.eol) fn(y.eol.adds[ai], y) })
+  const setX = (xi: number, fn: (x: ResExtra) => void) => set(y => { if (y.extras?.[xi]) fn(y.extras[xi]) })
+  const addX = (name: string, items: string[]) => set(y => { y.extras = y.extras || []; if (y.extras.length < 10) y.extras.push({ name, price: '', items: (items.length ? items : ['']).map(text => ({ text })) }) })
+  const xs = q.extras || []
   const winNote = q.windows.fromWeb ? 'Picked on the website at ' + cash2(qMoney(q.windows.webPrice)) + '. Shows on the quote.' : (q.windows.on ? 'Added by you. Shows on the quote.' : 'Not picked, so it is not on the quote. Tick it only if they asked another way.')
   const carNote = q.carpet.fromWeb ? 'Picked on the website at ' + cash2(qMoney(q.carpet.webPrice)) + '. Shows on the quote.' : (q.carpet.on ? 'Added by you. Shows on the quote.' : 'Not picked, so it is not on the quote. Tick it only if they asked another way.')
 
@@ -274,7 +277,40 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
             </>}
           </div>
         )}
-        {q.type === 'general' && <p className="fhint">Standard cleans only offer the windows add-on.</p>}
+        {!eol && q.every === 'oneoff' && <div className="extracard" data-testid="own-addons">
+          <strong className="xhead">Your own add-ons</strong>
+          <p className="fhint">Anything else they asked for, like a fridge interior or a garage sweep out. Each one shows on the quote with its price and what’s included.</p>
+          {xs.map((x, xi) => {
+            const label = (x.name || '').trim() || 'add-on ' + (xi + 1)
+            return (
+              <div className="xadd" key={xi} data-testid={'own-addon-' + xi}>
+                <div className="ncgrid">
+                  <label className="fld half"><span>Add-on name</span><input type="text" autoComplete="off" placeholder="e.g. Fridge interior" value={x.name} onChange={e => { const v = e.target.value; setX(xi, z => { z.name = v }) }} /></label>
+                  <label className="fld half"><span>Price ($, incl GST)</span><input type="text" inputMode="decimal" autoComplete="off" value={x.price} onChange={e => { const v = e.target.value; setX(xi, z => { z.price = v }) }} /></label>
+                </div>
+                <div className="addsow">
+                  <span className="addsowh">What’s included</span>
+                  {!x.items.length && <p className="nchint">Nothing listed. Add a task.</p>}
+                  {x.items.map((it, ii) => (
+                    <div className="sowiedit" key={ii}>
+                      <input type="text" className="sowin" value={it.text} aria-label="Task" onChange={e => { const v = e.target.value; setX(xi, z => { z.items[ii].text = v }) }} />
+                      <button type="button" className="iconbtn" aria-label={`Remove ${it.text || 'task ' + (ii + 1)} from ${label}`} onClick={() => setX(xi, z => { z.items.splice(ii, 1) })}><X /></button>
+                    </div>
+                  ))}
+                  <div className="addsowbtns">
+                    <button type="button" className="linkbtn" onClick={() => setX(xi, z => { if (z.items.length < 30) z.items.push({ text: '' }) })}>+ Add task</button>
+                    <button type="button" className="linkbtn danger" aria-label={'Remove ' + label} onClick={() => set(y => { y.extras?.splice(xi, 1) })}>Remove add-on</button>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+          {xs.length < 10 && <div className="addsowbtns">
+            {EXTRA_PRESETS.filter(pr => !xs.some(x => (x.name || '').trim().toLowerCase() === pr.name.toLowerCase())).map(pr => <button type="button" className="linkbtn" key={pr.name} onClick={() => addX(pr.name, pr.items)}>+ {pr.name}</button>)}
+            <button type="button" className="linkbtn" onClick={() => addX('', [])}>+ Other add-on</button>
+          </div>}
+        </div>}
+        {q.type === 'general' && q.every !== 'oneoff' && <p className="fhint">Regular cleans only offer the windows add-on.</p>}
         {total && <p className="money">{total}</p>}
         {only && shown > 0 && <p className="money">Ex GST {cash2(shown / 1.1)} · GST {cash2(shown - shown / 1.1)}</p>}
 
