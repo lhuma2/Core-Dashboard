@@ -342,6 +342,7 @@ export function propDoc(p: Pf & { sentAt?: string | null }, today: string, reqCl
       'This proposal is valid for 30 days from the date of issue and applies to the scope and price set out in this document.',
       'Scope is limited to the areas and items listed. Excessive soiling or work beyond scope may attract an additional charge, confirmed with you first.',
       'The Client provides clear, safe access to the site, with working power, water and lighting for the duration of each visit.',
+      'Please tidy desks and work areas with paperwork as much as possible before each clean. To prevent lost or misplaced items, our cleaners never touch or move paperwork, so areas left covered are cleaned around.',
       'Invoices are issued monthly and payment is due within 14 days. Late payment incurs a 10% late fee plus 2% monthly interest on the overdue balance.',
       'At least 24 hours’ notice is required to cancel or reschedule a visit. Less notice, or a lockout on arrival, incurs a fee of up to 100% of that visit.',
       'Once accepted, the service continues on a recurring basis until either party gives 14 days’ written notice.',

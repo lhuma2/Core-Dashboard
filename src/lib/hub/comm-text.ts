@@ -44,7 +44,7 @@ export const COMM_CLAUSES: Clause[] = [
  {
   "n": 8,
   "t": "Client Responsibilities",
-  "b": "The Client will provide safe and secure access to the Premises, including keys, fobs or access codes, prior to commencement; supply power, water and lighting at no charge; notify the Provider of any site-specific hazards or requirements in advance; secure cash, valuables and confidential materials; and supply client-provided consumables unless otherwise agreed."
+  "b": "The Client will provide safe and secure access to the Premises, including keys, fobs or access codes, prior to commencement; supply power, water and lighting at no charge; notify the Provider of any site-specific hazards or requirements in advance; secure cash, valuables and confidential materials; clear desks and work surfaces of paperwork as far as possible before each visit; and supply client-provided consumables unless otherwise agreed. To prevent lost or misplaced items, the Provider’s personnel will not touch or move paperwork, files or documents, and any desk or surface left covered is cleaned around and not under."
  },
  {
   "n": 9,
