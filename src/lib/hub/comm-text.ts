@@ -244,7 +244,7 @@ export const PRESETS: PresetScope[] = [
      "Treatment beds & chairs wiped with disinfectant",
      "Hand basins & tapware cleaned",
      "Floors mopped with disinfectant",
-     "General waste emptied (no clinical or sharps waste)"
+     "General waste emptied (no medical waste of any kind)"
     ]
    },
    {
