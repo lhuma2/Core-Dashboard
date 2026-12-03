@@ -74,14 +74,14 @@ export function QuoteList({ quotes, initial }: { quotes: Quote[]; initial: Show 
         {rows.map(x => {
           const [tag, tagCls] = Q_STATE[x.status]
           const canEdit = x.status === 'draft' || x.status === 'changes' || x.status === 'sent'
-          const canSend = x.status === 'draft' || x.status === 'changes'
+          const canSend = (x.status === 'draft' || x.status === 'changes') && !x.ndis
           return (
             <div className="docrow" key={x.id} data-testid="quote-row">
               <div className="drtop">
-                <span className="drmain"><strong>{x.name || 'No name yet'}</strong><span>{x.ref} · {qWhatLine(x)}</span></span>
+                <span className="drmain"><strong>{x.name || 'No name yet'}</strong><span>{x.ref} · {x.ndis ? 'NDIS deep clean · ' + (x.hours || '?') + ' hrs' : qWhatLine(x)}</span></span>
                 <span className={tagCls}>{tag}</span>
               </div>
-              <div className="probmeta">{(x.type === 'eol' ? eTotal(x) : qMoney(x.price)) > 0 ? cash(x.type === 'eol' ? eTotal(x) : qMoney(x.price)) + (x.every === 'oneoff' ? '' : ' a clean') : 'No price'} · {qMeta(x)}</div>
+              <div className="probmeta">{(x.type === 'eol' ? eTotal(x) : qMoney(x.price)) > 0 ? cash(x.type === 'eol' ? eTotal(x) : qMoney(x.price)) + (x.ndis ? ' GST-free' : x.every === 'oneoff' ? '' : ' a clean') : 'No price'} · {qMeta(x)}</div>
               {x.source === 'website' && <div className="probmeta">Website: {(x.type === 'eol' ? [x.req.hours, 'estimated total ' + (x.req.estimatedTotal || 'none')] : [x.req.frequency, x.req.hours, 'calculator price ' + (x.req.priceInc || 'none')]).filter(Boolean).join(', ')}</div>}
               <div className="sheetbtns">
                 {canEdit && <Link className="btn log" href={`${base}/quotes/${x.id}/edit`}>{x.status === 'sent' ? 'Revise' : 'Edit'}</Link>}

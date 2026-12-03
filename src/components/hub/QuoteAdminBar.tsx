@@ -9,13 +9,13 @@ import type { QStatus } from '@/lib/hub/home-quotes'
 import { useDiv } from '@/lib/hub/use-div'
 
 // Above the quote preview: where it's up to, and Edit / Send / client view / PDF.
-export function QuoteAdminBar({ id, code, status, email, statusText, statusCls }: { id: string; code: string; status: QStatus; email: string; statusText: string; statusCls: string }) {
+export function QuoteAdminBar({ id, code, status, email, statusText, statusCls, ndis = false }: { id: string; code: string; status: QStatus; email: string; statusText: string; statusCls: string; ndis?: boolean }) {
   const { base, div, name: divName, lower: divLower } = useDiv()
   const router = useRouter()
   const [err, setErr] = useState('')
   const [busy, start] = useTransition()
   const canEdit = status === 'draft' || status === 'changes' || status === 'sent'
-  const canSend = status === 'draft' || status === 'changes'
+  const canSend = (status === 'draft' || status === 'changes') && !ndis
   return (
     <div className="pdbar">
       <p className={statusCls}>{statusText}</p>
@@ -33,6 +33,7 @@ export function QuoteAdminBar({ id, code, status, email, statusText, statusCls }
         {status === 'sent' && <a className="btn log" href={`/q/${code}`} target="_blank" rel="noreferrer">See what the client sees</a>}
         <button type="button" className="btn log" onClick={() => window.print()}>Download PDF</button>
       </div>
+      {ndis && <p className="fhint noprint">NDIS quote: use Download PDF and email it to the participant’s support coordinator. It isn’t sent from the hub.</p>}
       {err && <p className="ferr" role="alert">{err}</p>}
     </div>
   )

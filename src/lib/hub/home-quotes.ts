@@ -5,6 +5,7 @@
 
 import type { QuoteRequest } from '@/lib/documents/quote-request'
 import { brisbaneToday } from './figures'
+import { ndisRateFor, NDIS_ITEM, NDIS_ITEM_NAME } from './ndis'
 
 /** The Brisbane calendar day of a timestamp (the website sends UTC times). */
 function brisbaneDay(ts?: string): string | undefined { if (!ts) return undefined; const d = new Date(ts); return isNaN(+d) ? ts.slice(0, 10) : brisbaneToday(d) }
@@ -41,6 +42,12 @@ export interface QuoteBody {
   calc?: { auto: boolean; pets?: boolean; unit?: boolean }
   /** The client page this quote was started from (an existing client). */
   forHome?: string
+  /**
+   * Set when the quote is started from an NDIS participant's page: a one-off deep clean charged by the hour at the
+   * NDIS price limit, GST-free, with no add-ons. Sent as a PDF (Download PDF), not from the hub, because accepting
+   * online would set it up as a normal GST client. managed: how their plan is managed; cleaners: how many work together.
+   */
+  ndis?: { managed: string; cleaners: number }
   /** Which wording of the additional-charges line the quote was saved or sent with (see QUOTE_TERMS_V). Missing on quotes from before 2. */
   tv?: number
 }
@@ -245,6 +252,7 @@ export function qMeta(q: Quote): string {
 
 /** Everything a quote needs before it can be sent. '' when it's ready. */
 export function qCheck(q: Quote, today: string): string {
+  if (q.ndis) return NDIS_Q_SEND
   if (!(q.name || '').trim()) return 'Add the client’s name.'
   if (!EMAIL_RE.test((q.email || '').trim())) return 'Add a valid email to send the quote to.'
   if (eOnly(q) && !eAddsOn(q).length) return 'Tick at least one add-on, like carpet steam cleaning.'
@@ -283,6 +291,7 @@ export function qClean<T extends Quote>(y: T): T {
   if (y.eol) for (const a of y.eol.adds) a.items = eLines(a).map(text => ({ text }))
   if (y.extras) y.extras = y.extras.map(x => ({ name: (x.name || '').trim(), price: (x.price || '').trim(), items: xLines(x).map(text => ({ text })) }))
     .filter(x => x.name || qMoney(x.price) > 0 || x.items.length)
+  if (y.ndis) ndisFix(y)
   return y
 }
 
@@ -292,6 +301,7 @@ export function qSaveCheck(y: Quote, today: string): string {
   if (y.email && !EMAIL_RE.test(y.email)) return 'Check the email address.'
   if (y.postcode && !/^\d{4}$/.test(y.postcode)) return 'Postcode is 4 digits.'
   if (y.start && y.start < today) return 'The preferred date has passed. Change it or clear it.'
+  if (y.ndis) return ndisHoursBad(y.hours)
   return ''
 }
 
@@ -352,6 +362,12 @@ export interface QuoteDoc {
   scope: { num: string; heading: string; items: { text: string; tag: string }[] }[]
   terms: string[]
   addons: { name: string; desc: string; items: string[]; price: string }[]
+  /** 'Incl. GST', or 'GST-free' on an NDIS quote. */
+  gst: string
+  /** The line under the terms. */
+  termsNote: string
+  /** The heading over `charges`. */
+  chargesHead: string
 }
 /**
  * The wording version of a quote's additional-charges line. 2 adds shower glass calcification or mineral deposits
@@ -361,6 +377,7 @@ export interface QuoteDoc {
 export const QUOTE_TERMS_V = 2
 export function quoteDoc(q: Quote, today: string): QuoteDoc {
   const d = quoteDocBase(q, today)
+  if (q.ndis) return ndisDoc(d, q, today)
   if (d.only) return d
   if (q.status !== 'draft' && (q.tv || 1) < 2) return { ...d, charges: d.isEol ? EOL_CHARGES_V1 : '' }
   return { ...d, charges: d.isEol ? EOL_CHARGES : RES_CHARGES }
@@ -411,13 +428,13 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
     addonsLead: addons.length > 1 ? 'The add-ons you asked for are included below.' : 'The add-on you asked for is included below.',
     scope: q.scope.map((g, i) => ({ num: ('0' + (i + 1)).slice(-2), heading: g.heading, items: g.items.map(it => { const m = /^(.*?)\s*\(([^()]*\*)\)\s*$/.exec(it.text || ''); return { text: m ? m[1] : it.text, tag: m ? m[2] : '' } }) })),
     terms: eol ? EOL_TERMS : residentialTermsGlance(q.type, q.every),
-    addons,
+    addons, gst: 'Incl. GST', chargesHead: 'Subject to additional charges', termsNote: 'Full terms are set out in Core Cleaning’s Master Terms & Conditions, which apply to this quote.',
   }
   return eOnly(q) ? quoteDocOnly(d, q) : d
 }
 
 // ── database row ⇄ quote ──────────────────────────────────────
-const BODY_KEYS: (keyof QuoteBody)[] = ['region', 'street', 'suburb', 'postcode', 'heading', 'intro', 'type', 'every', 'beds', 'baths', 'living', 'start', 'hours', 'price', 'priceFromWeb', 'notes', 'scope', 'windows', 'carpet', 'eol', 'extras', 'tv', 'calc', 'forHome']
+const BODY_KEYS: (keyof QuoteBody)[] = ['region', 'street', 'suburb', 'postcode', 'heading', 'intro', 'type', 'every', 'beds', 'baths', 'living', 'start', 'hours', 'price', 'priceFromWeb', 'notes', 'scope', 'windows', 'carpet', 'eol', 'extras', 'tv', 'calc', 'forHome', 'ndis']
 export function bodyOf(q: QuoteBody): QuoteBody { const o: any = {}; for (const k of BODY_KEYS) if ((q as any)[k] !== undefined) o[k] = (q as any)[k]; return o }
 
 export interface QuoteRow {
@@ -574,4 +591,72 @@ export function blankEolQuote(today: string): Quote {
   b.source = 'manual'; b.req = {}; b.price = ''; b.priceFromWeb = false
   b.intro = 'Thanks for asking us to quote. Here is what we will do, what it costs and how it works.'
   return b
+}
+
+// ── NDIS participants: a one-off deep clean quote ─────────────
+/** Why an NDIS quote can't be sent from the hub. */
+export const NDIS_Q_SEND = 'NDIS quotes aren’t sent from the hub. Use Download PDF and email it to the participant’s support coordinator.'
+const r2 = (v: number) => Math.round(v * 100) / 100
+/** The hourly rate on an NDIS quote: the NDIS price limit on the clean date (or today). */
+export const ndisQuoteRate = (q: { start?: string }, today: string) => ndisRateFor(today, q.start || null)
+/** Hours × the NDIS price limit, GST-free. 0 until the hours are filled in. */
+export function ndisQuotePrice(q: { start?: string; hours: string }, today: string): number {
+  const h = parseFloat(q.hours)
+  return isFinite(h) && h > 0 ? r2(h * ndisQuoteRate(q, today)) : 0
+}
+/** '' when the hours are fine. */
+export function ndisHoursBad(hours: string): string {
+  const h = parseFloat(hours)
+  if (!hours || !/^\d+(\.\d{1,2})?$/.test(hours) || !(h > 0)) return 'Add the hours for the clean, like 4 or 6.75.'
+  if (Math.round(h * 4) !== h * 4) return 'Use quarter hours, like 4, 4.25 or 6.75.'
+  if (h > 24) return 'That’s more than 24 hours. Check the hours.'
+  return ''
+}
+/** "3 hours 25 minutes" style, to the nearest 5 minutes. */
+function hm(h: number): string {
+  const m = Math.round((h * 60) / 5) * 5, hh = Math.floor(m / 60), mm = m % 60
+  return (hh ? hh + (hh === 1 ? ' hour' : ' hours') : '') + (hh && mm ? ' ' : '') + (mm ? mm + ' minutes' : '')
+}
+/** The hours line on an NDIS quote. */
+export function ndisHoursLine(q: { hours: string; ndis?: { cleaners: number } }): string {
+  const h = parseFloat(q.hours), n = Math.max(1, Math.min(3, q.ndis?.cleaners || 1))
+  if (!(h > 0)) return ''
+  return n > 1 ? `${q.hours} hours in total: ${n} cleaners working together, about ${hm(h / n)} each` : `${q.hours} hours, one cleaner`
+}
+/** An NDIS quote is always a one-off deep clean with no add-ons, priced from the hours. */
+export function ndisFix<T extends Quote>(y: T): T {
+  if (!y.ndis) return y
+  y.ndis = { managed: ['plan', 'self', 'ndia'].includes(y.ndis.managed) ? y.ndis.managed : '', cleaners: Math.max(1, Math.min(3, Math.round(+y.ndis.cleaners || 1))) }
+  y.type = 'deep'; y.every = 'oneoff'; y.priceFromWeb = false
+  y.calc = { auto: false }
+  y.windows.on = false; y.carpet.on = false; y.extras = []
+  const p = ndisQuotePrice(y, brisbaneToday())
+  y.price = p > 0 ? String(p) : ''
+  return y
+}
+/** The NDIS quote's terms, in order. */
+export function ndisQuoteTerms(q: { ndis?: { managed: string }; start?: string }, today: string): string[] {
+  const rate = cash2(ndisQuoteRate(q, today)), m = q.ndis?.managed
+  return [
+    'This quote is valid for 30 days from the date of issue and applies to the scope and price set out above.',
+    `Charged under NDIS support item ${NDIS_ITEM} (${NDIS_ITEM_NAME}) at ${rate} an hour, the NDIS price limit. NDIS supports are GST-free. There are no charges for travel time, kilometres or call-outs.`,
+    'We only charge for the time worked, up to the hours quoted, so the price above is the most this clean will cost. Anything outside the scope listed is only done with the participant’s agreement.',
+    m === 'plan' ? 'We invoice the plan manager after the clean, showing the support item, the date and the hours.'
+      : m === 'ndia' ? 'We claim payment from the NDIA after the clean, using the participant’s NDIS number, the support item, the date and the hours.'
+        : m === 'self' ? 'We invoice after the clean, showing the support item, the date and the hours. Payment is due within 7 days.'
+          : 'We invoice after the clean, showing the support item, the date and the hours.',
+    'The clean can be cancelled or moved at no charge with at least 2 clear business days’ notice. With less notice, or if we can’t get in when we arrive, we may charge up to 100% of the quoted price, as the NDIS Pricing Arrangements allow, unless we can give our cleaner other paid work in that time.',
+    'This quote covers a one-off deep clean. Ongoing cleans are covered by the participant’s NDIS service agreement.',
+  ]
+}
+export const NDIS_Q_CHARGES = 'If the home needs more time than quoted, we will check with the participant first and only go ahead with their agreement, charged at the same hourly rate.'
+function ndisDoc(d: QuoteDoc, q: Quote, today: string): QuoteDoc {
+  const p = qMoney(q.price)
+  return {
+    ...d, charges: NDIS_Q_CHARGES, chargesHead: 'If more time is needed', terms: ndisQuoteTerms(q, today), addons: [], totalLine: '', gst: 'GST-free',
+    termsNote: 'The participant’s NDIS service agreement with Core Cleaning also applies to this clean.',
+    typeLabel: 'NDIS deep clean', priceKick: 'One-off deep clean', per: '', price: p > 0 ? cash2(p) : '$0.00',
+    freqLine: 'One-off deep clean' + (q.start ? ', ' + dLong(q.start) : ''),
+    hoursLine: [ndisHoursLine(q), cash2(ndisQuoteRate(q, today)) + ' an hour'].filter(Boolean).join(' · '),
+  }
 }

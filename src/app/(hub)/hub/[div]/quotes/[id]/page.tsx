@@ -19,7 +19,7 @@ export default async function QuoteViewPage({ params }: { params: { id: string; 
   return (
     <>
       {back}
-      <QuoteAdminBar id={q.id!} code={q.code!} status={q.status} email={q.email} statusText={Q_STATE[q.status][0] + ' · ' + qMeta(q)} statusCls={cls} />
+      <QuoteAdminBar id={q.id!} code={q.code!} status={q.status} email={q.email} statusText={Q_STATE[q.status][0] + ' · ' + qMeta(q)} statusCls={cls} ndis={!!q.ndis} />
       <QuoteDocument d={quoteDoc(q, brisbaneToday())} />
     </>
   )
