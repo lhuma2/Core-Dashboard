@@ -12,7 +12,7 @@ import { sendEmail } from '@/lib/email'
 import { sendPushToRole } from '@/lib/push'
 import { brisbaneToday } from '@/lib/hub/figures'
 import {
-  bodyOf, cash2, eAddsOn, eTotal, eUnits, EOL_ADDK, qMoney, xAdds, qCheck, qClean, qSaveCheck, quoteOf, quoteRef, quoteDoc, QUOTE_TERMS_V, dLong, DECLINE_REASONS, QUOTE_COLS,
+  bodyOf, cash2, eAddsOn, eTotal, eUnits, EOL_ADDK, qMoney, xAdds, qCheck, qClean, qSaveCheck, quoteOf, quoteRef, quoteDoc, QUOTE_TERMS_V, dLong, DECLINE_REASONS, QUOTE_COLS, NDIS_Q_SEND,
   type Quote, type QuoteRow,
 } from '@/lib/hub/home-quotes'
 import { snapFromQuote } from '@/lib/hub/home-agreements'
@@ -181,12 +181,34 @@ export async function resendQuote(id: string): Promise<Done> {
   const q = await loadQuote(db, id)
   if (!q) return { ok: false, error: 'That quote was deleted.' }
   if (q.status !== 'sent' || !q.sentTo) return { ok: false, error: `${q.ref} isn’t waiting on the client.` }
+  if (q.ndis) return { ok: false, error: NDIS_Q_SEND }
   if (process.env.RESEND_API_KEY) {
     const r = await sendEmail(q.sentTo, `Your quote from Core Cleaning (${q.ref})`, quoteEmail(q, `${siteUrl()}/q/${q.code}`, false, today))
     if (!r.success) return { ok: false, error: 'The email didn’t send. Try again in a minute.' }
     return { ok: true, id, toast: `Quote sent again to ${q.sentTo}.` }
   }
   return { ok: true, id, toast: `This is the test site, so no email went out. Use Copy link to open the client’s page.` }
+}
+
+const homeOk = (h?: string): h is string => /^[0-9a-f-]{36}$/.test(h || '')
+/** NDIS quote: Laith emails the PDF himself, then marks it sent here. No email goes from the hub. */
+export async function markNdisQuoteSent(id: string): Promise<Done> {
+  const denied = await requireStaff()
+  if (denied) return { ok: false, error: denied }
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'That quote was deleted.' }
+  const today = brisbaneToday()
+  const db = createClient() as any
+  const q = await loadQuote(db, id)
+  if (!q) return { ok: false, error: 'That quote was deleted.' }
+  if (!q.ndis) return { ok: false, error: 'Only NDIS quotes are marked as sent by hand.' }
+  if (q.status !== 'draft' && q.status !== 'changes') return { ok: false, error: `${q.ref} is already marked as sent.` }
+  const to = (q.email || '').trim()
+  if (!z.string().email().safeParse(to).success) return { ok: false, error: 'Add the support coordinator’s email to the quote first (Edit), then mark it as sent.' }
+  const { error } = await db.from('home_quotes').update({ status: 'sent', sent_to: to, sent_at: today, home_id: homeOk(q.forHome) ? q.forHome : null, body: { ...bodyOf(q), tv: QUOTE_TERMS_V } }).eq('id', id).in('status', ['draft', 'changes'])
+  if (error) return { ok: false, error: NO_DB }
+  if (homeOk(q.forHome)) await db.from('home_history').insert({ home_id: q.forHome, date: today, text: `NDIS quote ${q.ref} emailed to ${to} as a PDF` }).then(() => {}, () => {})
+  refresh()
+  return { ok: true, id, toast: `${q.ref} marked as sent to ${to}. It’s on the client’s page too.` }
 }
 
 /** Delete any quote except an accepted one. */
@@ -212,7 +234,9 @@ async function openByCode(code: string): Promise<{ db: any; q: Quote } | null> {
   if (!codeOk(code)) return null
   const db = createAdminClient() as any
   const { data } = await db.from('home_quotes').select(QUOTE_COLS).eq('code', code).maybeSingle()
-  return data ? { db, q: quoteOf(data as QuoteRow) } : null
+  const q = data ? quoteOf(data as QuoteRow) : null
+  // NDIS quotes go out as a PDF only: accepting online would set the participant up as a GST client.
+  return q && !q.ndis ? { db, q } : null
 }
 
 export async function clientAskChanges(code: string, note: string): Promise<Pub> {

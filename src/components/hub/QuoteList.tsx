@@ -87,7 +87,7 @@ export function QuoteList({ quotes, initial }: { quotes: Quote[]; initial: Show 
                 {canEdit && <Link className="btn log" href={`${base}/quotes/${x.id}/edit`}>{x.status === 'sent' ? 'Revise' : 'Edit'}</Link>}
                 <Link className="btn log" href={`${base}/quotes/${x.id}`}>View quote</Link>
                 {canSend && <button type="button" className="btn call" onClick={() => { setSending(x.id!); setSendTo(x.email || ''); setErr(''); setConfirming(null) }}>{x.status === 'changes' ? 'Send revised quote' : 'Send to client'}</button>}
-                {x.status === 'sent' && <>
+                {x.status === 'sent' && !x.ndis && <>
                   <button type="button" className="btn log" disabled={busy} onClick={() => start(async () => done(await resendQuote(x.id!)))}>Resend</button>
                   <button type="button" className="btn log" onClick={() => copy(x.code!)}>Copy link</button>
                   <a className="btn log" href={`/q/${x.code}`} target="_blank" rel="noreferrer">See what the client sees</a>
