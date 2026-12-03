@@ -35,6 +35,8 @@ export interface QuoteBody {
   carpet: { on: boolean; items: Task[]; price: string; rooms: string; halls: string; fromWeb: boolean; webPrice: string }
   /** End of Lease only: rooms from the form and the add-ons. */
   eol?: EolBody
+  /** Residential one-off quotes: your own add-ons (e.g. fridge interior, garage sweep out), each with a price incl GST. */
+  extras?: ResExtra[]
   /** The in-hub price calculator: auto = the price follows the calculator until you type your own. */
   calc?: { auto: boolean; pets?: boolean; unit?: boolean }
   /** The client page this quote was started from (an existing client). */
@@ -42,6 +44,8 @@ export interface QuoteBody {
   /** Which wording of the additional-charges line the quote was saved or sent with (see QUOTE_TERMS_V). Missing on quotes from before 2. */
   tv?: number
 }
+/** One of your own add-ons on a residential one-off quote. */
+export interface ResExtra { name: string; price: string; items: Task[] }
 export type EolKey = 'carpet' | 'blinds' | 'walls' | 'furnished' | 'mattress' | 'sofa' | 'fridge'
 export interface EolAdd { k: EolKey; on: boolean; qty: string; price: string; fromWeb: boolean; webPrice: string; items: Task[] }
 /** only: add-ons on their own (e.g. carpet steam cleaning only), no end of lease clean, scope or clean price. */
@@ -64,6 +68,15 @@ export function isoAdd(iso: string, n: number): string { const [y, m, d] = iso.s
 export function cash(n: number): string { return '$' + (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',') }
 export function cash2(n: number): string { return (n < 0 ? '-$' : '$') + Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',') }
 export function qMoney(v: unknown): number { const n = parseFloat(String(v || '').replace(/[^0-9.]/g, '')); return isNaN(n) ? 0 : n }
+/** Your own add-ons that count on this quote: residential one-off quotes only (regular quotes keep them saved but off the quote). */
+export function xAdds(q: { type?: QType; every?: QEvery; extras?: ResExtra[] }): ResExtra[] { return q.type !== 'eol' && q.every === 'oneoff' ? (q.extras || []) : [] }
+export function xLines(x: ResExtra): string[] { return (x.items || []).map(i => (i.text || '').trim()).filter(Boolean) }
+export function xTotal(q: { type?: QType; every?: QEvery; extras?: ResExtra[] }): number { return xAdds(q).reduce((t, x) => t + qMoney(x.price), 0) }
+/** Ready-made lists for your own add-ons. Pick one, then change anything. */
+export const EXTRA_PRESETS: { name: string; items: string[] }[] = [
+  { name: 'Fridge interior', items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
+  { name: 'Garage sweep out and dust out', items: ['Garage floor swept out', 'Cobwebs and dust removed from walls, shelving and surfaces', 'Light switches and power points wiped'] },
+]
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 // ── Laith's standard content ──────────────────────────────────
@@ -205,8 +218,8 @@ export const EVERY_OPTS: { v: QEvery; label: string }[] = [{ v: 'oneoff', label:
 export const DECLINE_REASONS = ['Price', 'Found another cleaner', 'No longer needed', 'Other'] as const
 
 /** The price page's total line. One-off: everything together. Regular: depends on how often windows are charged. */
-export function qTotalLine(every: QEvery, b: number, w: number, c: number, wf?: WinFreq): string {
-  if (every === 'oneoff') return 'Total: ' + cash2(b + w + c) + ' incl GST'
+export function qTotalLine(every: QEvery, b: number, w: number, c: number, wf?: WinFreq, x = 0): string {
+  if (every === 'oneoff') return 'Total: ' + cash2(b + w + c + x) + ' incl GST'
   wf = wf || 'monthly'
   if (!w) return 'Total: ' + cash2(b) + ' incl GST per clean'
   if (wf === 'each') return 'Total: ' + cash2(b + w) + ' incl GST per clean, windows included'
@@ -252,6 +265,12 @@ export function qCheck(q: Quote, today: string): string {
   if (q.carpet.on && q.type === 'deep' && !qAddLines(q, 'carpet').length) return 'List what’s included in carpet steam cleaning, at least one task.'
   if (q.carpet.on && q.type === 'deep' && !(qMoney(q.carpet.price) > 0)) return 'Add the price for carpet steam cleaning, or untick it.'
   if (q.carpet.on && q.type === 'deep' && !(+q.carpet.rooms || +q.carpet.halls)) return 'Pick how many rooms or hallways for carpet steam cleaning.'
+  for (const x of xAdds(q)) {
+    const nm = (x.name || '').trim()
+    if (!nm) return 'Name each of your add-ons, like fridge interior.'
+    if (!(qMoney(x.price) > 0)) return 'Add the price for ' + nm.toLowerCase() + ', or remove it.'
+    if (!xLines(x).length) return 'List what’s included in ' + nm.toLowerCase() + ', at least one task.'
+  }
   if (q.start && q.start < today) return 'The preferred date has passed. Change it or clear it.'
   return ''
 }
@@ -262,6 +281,8 @@ export function qClean<T extends Quote>(y: T): T {
   y.scope = y.scope.map(g => ({ heading: (g.heading || '').trim() || 'Area', items: g.items.filter(i => (i.text || '').trim()).map(i => ({ text: i.text.trim() })) })).filter(g => g.items.length)
   for (const k of ['windows', 'carpet'] as const) y[k].items = qAddLines(y, k).map(text => ({ text }))
   if (y.eol) for (const a of y.eol.adds) a.items = eLines(a).map(text => ({ text }))
+  if (y.extras) y.extras = y.extras.map(x => ({ name: (x.name || '').trim(), price: (x.price || '').trim(), items: xLines(x).map(text => ({ text })) }))
+    .filter(x => x.name || qMoney(x.price) > 0 || x.items.length)
   return y
 }
 
@@ -284,7 +305,7 @@ export function priceNote(q: Quote): string {
   const t = qMoney(q.req && q.req.totalWithAddons)
   let tail = ''
   if (t) {
-    const mine = qMoney(q.price) + (q.windows.on ? qMoney(q.windows.price) : 0) + (q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0)
+    const mine = qMoney(q.price) + (q.windows.on ? qMoney(q.windows.price) : 0) + (q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0) + xTotal(q)
     tail = Math.abs(mine - t) < 0.01 ? ' Matches the website total of ' + cash2(t) + ' with add-ons.' : ' Heads up: the website total with add-ons was ' + cash2(t) + ', this quote now comes to ' + cash2(mine) + '.'
   }
   return 'Filled in from the website calculator. Check it before you send.' + tail
@@ -294,9 +315,9 @@ export function priceNote(q: Quote): string {
 export function addTotal(q: Quote): string {
   if (eOnly(q)) return eAddsOn(q).length ? 'Total: ' + cash2(eTotal(q)) + ' incl GST.' : ''
   if (q.type === 'eol') return eAddsOn(q).length && qMoney(q.price) > 0 ? 'Total: ' + cash2(eTotal(q)) + ' incl GST.' : ''
-  const b = qMoney(q.price), w = q.windows.on ? qMoney(q.windows.price) : 0, c = q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0
-  if (!(w || c) || !(b > 0)) return ''
-  return qTotalLine(q.every, b, w, c, q.windows.freq) + '.'
+  const b = qMoney(q.price), w = q.windows.on ? qMoney(q.windows.price) : 0, c = q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0, x = xTotal(q)
+  if (!(w || c || x) || !(b > 0)) return ''
+  return qTotalLine(q.every, b, w, c, q.windows.freq, x) + '.'
 }
 
 /** The website request rows shown above the editor. */
@@ -372,6 +393,7 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
     addons.push({ name: 'Carpet Steam Cleaning', desc: [cr ? cr + (cr === 1 ? ' room' : ' rooms') : '', ch ? ch + (ch === 1 ? ' hallway' : ' hallways') : ''].filter(Boolean).join(' and '), items: qAddLines(q, 'carpet'), price: cash2(qMoney(q.carpet.price)) })
   }
   if (eol) for (const a of eAddsOn(q)) addons.push({ name: EOL_ADDK[a.k]?.label || a.k, desc: eUnits(a), items: eLines(a), price: cash2(qMoney(a.price)) })
+  for (const x of xAdds(q)) addons.push({ name: (x.name || '').trim() || 'Add-on', desc: '', items: xLines(x), price: cash2(qMoney(x.price)) })
   const from = q.sentAt || q.created || today
   const d: QuoteDoc = {
     isEol: eol, charges: eol ? EOL_CHARGES : '',
@@ -385,7 +407,7 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
     price: price > 0 ? cash2(price) : '$0.00', per: q.every === 'oneoff' ? '' : 'per clean',
     priceKick: eol ? 'End of lease clean' : q.every === 'oneoff' ? 'One-off ' + Q_TYPE[q.type].toLowerCase() : Q_EVERY[q.every] + ', ' + Q_TYPE[q.type].toLowerCase(),
     hoursLine: q.hours ? 'About ' + q.hours + ' hours' + (q.every === 'oneoff' ? '' : ' each clean') : '',
-    totalLine: eol ? (addons.length ? 'Total: ' + cash2(eTotal(q)) + ' incl GST' : '') : addons.length ? qTotalLine(q.every, price, q.windows.on ? qMoney(q.windows.price) : 0, q.carpet.on && q.type === 'deep' ? qMoney(q.carpet.price) : 0, q.windows.freq) : '',
+    totalLine: eol ? (addons.length ? 'Total: ' + cash2(eTotal(q)) + ' incl GST' : '') : addons.length ? qTotalLine(q.every, price, q.windows.on ? qMoney(q.windows.price) : 0, q.carpet.on && q.type === 'deep' ? qMoney(q.carpet.price) : 0, q.windows.freq, xTotal(q)) : '',
     addonsLead: addons.length > 1 ? 'The add-ons you asked for are included below.' : 'The add-on you asked for is included below.',
     scope: q.scope.map((g, i) => ({ num: ('0' + (i + 1)).slice(-2), heading: g.heading, items: g.items.map(it => { const m = /^(.*?)\s*\(([^()]*\*)\)\s*$/.exec(it.text || ''); return { text: m ? m[1] : it.text, tag: m ? m[2] : '' } }) })),
     terms: eol ? EOL_TERMS : residentialTermsGlance(q.type, q.every),
@@ -395,7 +417,7 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
 }
 
 // ── database row ⇄ quote ──────────────────────────────────────
-const BODY_KEYS: (keyof QuoteBody)[] = ['region', 'street', 'suburb', 'postcode', 'heading', 'intro', 'type', 'every', 'beds', 'baths', 'living', 'start', 'hours', 'price', 'priceFromWeb', 'notes', 'scope', 'windows', 'carpet', 'eol', 'tv', 'calc', 'forHome']
+const BODY_KEYS: (keyof QuoteBody)[] = ['region', 'street', 'suburb', 'postcode', 'heading', 'intro', 'type', 'every', 'beds', 'baths', 'living', 'start', 'hours', 'price', 'priceFromWeb', 'notes', 'scope', 'windows', 'carpet', 'eol', 'extras', 'tv', 'calc', 'forHome']
 export function bodyOf(q: QuoteBody): QuoteBody { const o: any = {}; for (const k of BODY_KEYS) if ((q as any)[k] !== undefined) o[k] = (q as any)[k]; return o }
 
 export interface QuoteRow {

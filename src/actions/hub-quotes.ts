@@ -12,7 +12,7 @@ import { sendEmail } from '@/lib/email'
 import { sendPushToRole } from '@/lib/push'
 import { brisbaneToday } from '@/lib/hub/figures'
 import {
-  bodyOf, cash2, eAddsOn, eTotal, eUnits, EOL_ADDK, qMoney, qCheck, qClean, qSaveCheck, quoteOf, quoteRef, quoteDoc, QUOTE_TERMS_V, dLong, DECLINE_REASONS, QUOTE_COLS,
+  bodyOf, cash2, eAddsOn, eTotal, eUnits, EOL_ADDK, qMoney, xAdds, qCheck, qClean, qSaveCheck, quoteOf, quoteRef, quoteDoc, QUOTE_TERMS_V, dLong, DECLINE_REASONS, QUOTE_COLS,
   type Quote, type QuoteRow,
 } from '@/lib/hub/home-quotes'
 import { snapFromQuote } from '@/lib/hub/home-agreements'
@@ -38,6 +38,7 @@ const quoteSchema = z.object({
     adds: z.array(z.object({ k: z.enum(['carpet', 'blinds', 'walls', 'furnished', 'mattress', 'sofa', 'fridge']), on: z.boolean(), qty: s(3), price: s(20), fromWeb: z.boolean(), webPrice: s(20), items: z.array(task).max(30) })).max(10),
     only: z.boolean().optional(),
   }).optional(),
+  extras: z.array(z.object({ name: s(120), price: s(20), items: z.array(task).max(30) })).max(10).optional(),
   calc: z.object({ auto: z.boolean(), pets: z.boolean().optional(), unit: z.boolean().optional() }).optional(),
   forHome: z.string().uuid().optional(),
 }).passthrough()
@@ -278,6 +279,16 @@ export async function clientAccept(code: string, a: { street: string; suburb: st
       const first = ((hist as any[]) || []).find(r => String(r.text).startsWith('Accepted quote'))
       if (first) await o.db.from('home_history').update({ text: (first.text + '. Add-ons: ' + list(true)).slice(0, 1000) }).eq('id', first.id)
     }
+  }
+  // Residential one-off: your own add-ons (e.g. fridge interior) go in the notes and the history line, like End of Lease add-ons.
+  const xs = cur.type !== 'eol' ? xAdds(cur).filter(x => x.name.trim()) : []
+  if (xs.length && made?.home) {
+    const list = (withPrice: boolean) => xs.map(x => x.name.trim() + (withPrice ? ' (' + cash2(qMoney(x.price)) + ')' : '')).join(', ')
+    const kept = String(((await o.db.from('homes').select('notes').eq('id', made.home).maybeSingle()).data as any)?.notes || '').trim()
+    await o.db.from('homes').update({ notes: [kept, 'Add-ons: ' + list(true)].filter(Boolean).join('. ').slice(0, 3000) }).eq('id', made.home)
+    const { data: hist } = await o.db.from('home_history').select('id, text').eq('home_id', made.home)
+    const first = ((hist as any[]) || []).filter(r => String(r.text).startsWith('Accepted quote ' + cur.ref)).pop()
+    if (first) await o.db.from('home_history').update({ text: (first.text + '. Add-ons: ' + list(true)).slice(0, 1000) }).eq('id', first.id)
   }
   const agreeCode = String(made?.code || '')
   if (agreeCode && cur.email && process.env.RESEND_API_KEY) {

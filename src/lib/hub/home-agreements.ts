@@ -3,7 +3,7 @@
 // clauses) is locked into `snap`, so a signed agreement never changes afterwards.
 import { RES_CLAUSES } from './res-clauses'
 import { ndisOf, ndisPeople, ndisClauses, ndisScope, ndisRateFor, hoursNum, hoursText, travelText, feesText, cancelText, payText, termText, NDIS_ITEM, NDIS_ITEM_NAME, NDIS_TITLE, type Ndis } from './ndis'
-import { cash2, dLong, dShort, eAddsOn, eLines, eTotal, eUnits, EOL_ADDK, qAddLines, qMoney, Q_TYPE, Q_WINF, type Quote, type WinFreq } from './home-quotes'
+import { cash2, dLong, dShort, eAddsOn, eLines, eTotal, eUnits, EOL_ADDK, qAddLines, qMoney, xAdds, xLines, Q_TYPE, Q_WINF, type Quote, type WinFreq } from './home-quotes'
 
 export const RES_PAY = 'Due on the day of each service; payments not made on the day incur a 10% late fee'
 export const RES_TERM = 'No fixed term'
@@ -124,6 +124,7 @@ export function snapFromQuote(q: Quote, a: { street: string; suburb: string; pos
   if (q.windows.on) adds.push('Internal windows ' + cash2(qMoney(q.windows.price)) + (rec ? ', ' + Q_WINF[q.windows.freq || 'monthly'] : ''))
   if (deepCarpet) adds.push('Carpet steam cleaning ' + cash2(qMoney(q.carpet.price)))
   if (eol) for (const x of eAddsOn(q)) adds.push((EOL_ADDK[x.k]?.label || x.k) + (eUnits(x) ? ' × ' + eUnits(x) : '') + ' ' + cash2(qMoney(x.price)))
+  for (const x of xAdds(q)) adds.push(x.name.trim() + ' ' + cash2(qMoney(x.price)))
   const extras = adds.length ? [{ k: 'Add-ons', v: adds.join('; ') + ' (including GST)' }] : []
   const parts = particulars(h, extras)
   parts.splice(4, 0, { k: 'Quote', v: q.ref + ', ' + Q_TYPE[q.type] })
@@ -133,6 +134,7 @@ export function snapFromQuote(q: Quote, a: { street: string; suburb: string; pos
   if (q.windows.on) scope.push({ heading: 'Internal windows (add-on)', items: qAddLines(q, 'windows') })
   if (deepCarpet) scope.push({ heading: 'Carpet steam cleaning (add-on)', items: qAddLines(q, 'carpet') })
   if (eol) for (const x of eAddsOn(q)) scope.push({ heading: (EOL_ADDK[x.k]?.label || x.k) + ' (add-on)', items: eLines(x) })
+  for (const x of xAdds(q)) scope.push({ heading: x.name.trim() + ' (add-on)', items: xLines(x) })
   return { parts, scope, clauses: RES_CLAUSES }
 }
 

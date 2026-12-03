@@ -222,6 +222,8 @@
 .hub .addsow{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid #e3e8ef}
 .hub .addsowh{font-size:13px;font-weight:600;color:#2b3040}
 .hub .addsowbtns{display:flex;gap:16px;flex-wrap:wrap}
+.hub .xadd{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid #e3e8ef}
+.hub .xhead{font-size:15px}
 .hub .sowhedit{display:flex;align-items:center;gap:10px}
 .hub .fld.grow{flex:1}
 .hub .sowiedit{display:flex;gap:6px;align-items:center}
@@ -421,6 +423,8 @@
 .hub .sttext strong{font-size:13px}
 .hub .sttext span{font-size:11px}
 .hub .sitecard,.hub .extracard{padding:10px;gap:8px;border-radius:10px}
+.hub .xhead{font-size:13px}
+.hub .xadd{padding-top:10px;gap:6px}
 .hub .sitehead{font-size:13px}
 .hub .ncrow.pair{grid-template-columns:minmax(0,1fr);gap:10px;padding-top:12px}
 .hub .ncrow.pair .sitecard{position:static}
