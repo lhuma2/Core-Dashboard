@@ -321,7 +321,7 @@
 .hub .btn.pcon{background:#e6ece9;border-color:#9fb2a9}
 .hub .pubwrap{max-width:860px;margin:0 auto}
 .hub .pubdone{max-width:816px;margin:16px auto 0;box-sizing:border-box}
-@media print{.hub .top,.hub .back,.hub .pdbar,.hub .pacc,.hub .asbanner{display:none!important}.hub .pdoc{gap:0}.hub .pcover,.hub .ppage{break-after:page;border-radius:0;border:0}.hub{background:#fff}}
+@media print{.hub .top,.hub .back,.hub .pdbar,.hub .pacc,.hub .asbanner{display:none!important}.hub .pdoc{gap:0}.hub .pcover,.hub .ppage{break-after:page;border-radius:0;border:0}.hub .pdoc>section:last-child{break-after:auto}.hub{background:#fff}}
 @container (max-width:700px){
 .hub .top{padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top))}
 .hub .logo{height:30px}

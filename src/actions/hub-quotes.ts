@@ -41,6 +41,7 @@ const quoteSchema = z.object({
   extras: z.array(z.object({ name: s(120), price: s(20), items: z.array(task).max(30) })).max(10).optional(),
   calc: z.object({ auto: z.boolean(), pets: z.boolean().optional(), unit: z.boolean().optional() }).optional(),
   forHome: z.string().uuid().optional(),
+  ndis: z.object({ managed: s(10), cleaners: z.number().int().min(1).max(3) }).optional(),
 }).passthrough()
 
 function siteUrl(): string {
