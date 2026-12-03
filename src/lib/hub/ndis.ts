@@ -9,6 +9,8 @@ export const NDIS_ITEM_NAME = 'House Cleaning and Other Household Activities'
 export const NDIS_TITLE = 'NDIS service agreement'
 /** Travel time the NDIS allows a provider to claim per visit in cities and regional centres (MMM 1 to 3). */
 export const NDIS_TRAVEL_MAX = 30
+/** Written notice either side gives to end an NDIS agreement. No termination fee. */
+export const NDIS_END_NOTICE = 7
 
 /**
  * The NDIS price limit (national, non-remote) for 01_020_0120_1_1, by the first day it applies. Laith charges the cap.
@@ -61,7 +63,33 @@ const hrs = (v: number) => (v === 1 ? '1 hour' : (Number.isInteger(v) ? v : v.to
 export const hoursText = (n: Ndis) => hrs(hoursNum(n))
 export function travelText(n: Ndis, rate: number): string {
   const t = travelNum(n)
-  return t ? `Up to ${t} minutes of provider travel time per visit, charged at ${cash2(rate)} an hour (${cash2(r2((t / 60) * rate))})` : 'No travel charged'
+  return t ? `Up to ${t} minutes of provider travel time per visit, charged at ${cash2(rate)} an hour (${cash2(r2((t / 60) * rate))}). No kilometre or call-out charges` : 'None. No charges for travel time, kilometres or call-outs'
+}
+/** The Fees line: the most one visit costs, everything included. */
+export function feesText(n: Ndis, rate: number): string {
+  const per = cash2(visitPrice(n, rate))
+  if (travelNum(n)) return `Up to ${per} per visit (${hoursText(n)} plus ${travelNum(n)} minutes of travel at ${cash2(rate)} an hour), GST-free`
+  return `${per} per visit in total (${hoursText(n)} at ${cash2(rate)} an hour), GST-free. Only time worked is charged, so a visit never costs more than this`
+}
+
+const DOW = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+const DOW_NAME: Record<string, string> = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' }
+/** The last day to cancel a visit on `day` for free: 2 clear business days (Mon to Fri) must sit between it and the visit. */
+export function cancelBy(day: string): string {
+  let i = DOW.indexOf(day), clear = 0
+  if (i < 0) return ''
+  while (clear < 2) { i = (i + 6) % 7; if (i >= 1 && i <= 5) clear++ }
+  return DOW[(i + 6) % 7]
+}
+/** "(for a Tuesday visit, by the end of the Thursday before)" when the visits are on one weekday, else ''. */
+export function cancelExample(days?: string[] | null): string {
+  const ds = (days || []).filter(d => DOW.includes(d))
+  if (ds.length !== 1) return ''
+  return ` (for a ${DOW_NAME[ds[0]]} visit, by the end of the ${DOW_NAME[cancelBy(ds[0])]} before)`
+}
+/** The Cancelling a visit line. */
+export function cancelText(n: Ndis, rate: number, days?: string[] | null): string {
+  return `No charge with at least 2 clear business days’ notice${cancelExample(days)}. With less notice, up to ${cash2(visitPrice(n, rate))} for that visit (clause 8)`
 }
 const join = (a: (string | null | undefined)[], sep = ', ') => a.map(x => (x || '').trim()).filter(Boolean).join(sep)
 
@@ -79,8 +107,8 @@ export function payText(n: Ndis): string {
 }
 export function termText(n: Ndis): string {
   return n.planEnd
-    ? `Until the plan end date (${dLong(n.planEnd)}), unless ended sooner with 14 days’ notice. It can be renewed for a new plan`
-    : 'No fixed term. Either party can end it with 14 days’ written notice'
+    ? `Until the plan end date (${dLong(n.planEnd)}), unless ended sooner with ${NDIS_END_NOTICE} days’ written notice. It can be renewed for a new plan. No termination fee`
+    : `No fixed term. Either party can end it with ${NDIS_END_NOTICE} days’ written notice. No termination fee`
 }
 
 /** The NDIS parts of the particulars, in agreement order. Blank boxes are left out. */
@@ -137,24 +165,27 @@ export function ndisHoursCheck(n: Ndis): string | null {
 }
 
 // ── the agreement ─────────────────────────────────────────────
-/** Plain-English terms for an NDIS service agreement. */
-export function ndisClauses(n: Ndis): { n: number; t: string; b: string }[] {
+/** Plain-English terms for an NDIS service agreement. `days` (the visit weekdays) and `rate` make the cancellation terms exact. */
+export function ndisClauses(n: Ndis, o: { rate?: number; days?: string[] | null } = {}): { n: number; t: string; b: string }[] {
   const pm = n.managed === 'plan'
+  const fee = o.rate && hoursNum(n) ? ` (up to ${cash2(visitPrice(n, o.rate))})` : ''
   const c: [string, string][] = [
     ['About this agreement', 'This agreement is between the participant named above and Core Cleaning (the provider). It is for house cleaning supports funded under the participant’s NDIS plan. Where a nominee or guardian signs, they sign on the participant’s behalf and can make decisions about these supports. The participant’s own goals and choices come first: they choose how, when and by whom their supports are delivered, within this agreement.'],
     ['What we will do', 'We will clean the home as set out in Schedule 1, on the days and for the hours in the particulars. We will treat the participant, their family and carers with respect, protect their privacy and dignity, follow the NDIS Code of Conduct, and talk openly about anything that affects their supports. If we need to change a visit, we will let them know as early as we can.'],
-    ['Delays, missed visits and cleaner changes', 'We aim to start on time and to send the same cleaner each visit. If our cleaner is running late, we will let the participant (or the contact they choose) know as soon as possible, with a new arrival time. If we need to send a different cleaner, we will give as much notice as we can and check with the participant first, and we will follow any preferences in the particulars (such as the cleaner’s gender). If we miss or cancel a visit, there is no charge for it, and we will offer another time that suits the participant.'],
+    ['Delays, missed visits and cleaner changes', 'We aim to start on time and to send the same cleaner each visit. If our cleaner is running late, we will let the participant (or the contact they choose) know as soon as possible, with a new arrival time. If we need to send a different cleaner, we will give as much notice as we can and check with the participant first, and we will follow any preferences in the particulars (such as the cleaner’s gender). This is how a late or missed visit is charged. (a) If our cleaner doesn’t come, or we cancel, there is no charge. (b) If our cleaner arrives late, they still finish at the agreed end time unless the participant is happy for them to stay, and we only charge for the time actually worked. If it is too late to go ahead, or the participant would rather not, there is no charge for that visit. (c) If the participant says no to a replacement cleaner they haven’t agreed to, there is no charge, and it is not a short notice cancellation. In each case we will offer another time that suits the participant to make up the visit or the missed time, and the visit never costs more than the agreed hours.'],
     ['What the participant agrees to', 'The participant (or their nominee) agrees to give us safe access to the home at the agreed time, tell us about anything that could affect our cleaner’s safety (such as pets, hazards or illness in the home), treat our staff with respect, and let us know as soon as possible about changes to their plan, plan manager or support needs.'],
     ['Fees', `Supports are charged by the hour under NDIS support item ${NDIS_ITEM} (${NDIS_ITEM_NAME}) at the rate in the particulars, which is no more than the NDIS price limit. NDIS supports are GST-free. We only charge for the time worked, up to the hours agreed for each visit. If the NDIA changes the price limit, we will tell the participant in writing at least 14 days before any change to the rate, and only change it with their agreement.`],
-    ['Travel', `Where the particulars say so, we charge the cleaner’s travel time to the participant’s home at the same hourly rate, up to ${NDIS_TRAVEL_MAX} minutes per visit, as the NDIS Pricing Arrangements allow. We do not charge for travel otherwise.`],
+    ['Travel', travelNum(n)
+      ? `We charge the cleaner’s travel time to the participant’s home at the same hourly rate, up to the minutes in the particulars and never more than ${NDIS_TRAVEL_MAX} minutes per visit, as the NDIS Pricing Arrangements allow. We do not charge for kilometres or call-outs.`
+      : 'We do not charge for the cleaner’s travel time, kilometres or call-outs. The fee in the particulars is the total for each visit.'],
     ['Payment', pm
       ? 'We send an invoice to the plan manager after each visit, showing the support item, the date and the hours. The participant agrees that we can share these details with their plan manager to be paid.'
       : n.managed === 'ndia'
         ? 'We claim payment from the NDIA after each visit, using the participant’s NDIS number, the support item, the date and the hours.'
         : 'We send an invoice after each visit, showing the support item, the date and the hours. Self-managed participants pay within 7 days and claim the cost back from their NDIS funding.'],
-    ['Short notice cancellations', 'Please give us at least 2 clear business days’ notice to cancel or move a visit, by calling or texting 0407 026 360. If a visit is cancelled with less notice, or we can’t get in when we arrive, it is a short notice cancellation and we may charge up to 100% of the fee for that visit, as the NDIS Pricing Arrangements allow. We won’t charge it if we can give our cleaner other paid work in that time. If we cancel a visit, there is no charge.'],
+    ['Short notice cancellations', `The participant can cancel or move a visit at no charge by giving us at least 2 clear business days’ notice${cancelExample(o.days)}, by calling or texting 0407 026 360, emailing ${BRAND.email}, or through their support coordinator. Business days are Monday to Friday, not counting Queensland public holidays. If a visit is cancelled with less notice, or the participant isn’t home or we can’t get in when we arrive, it is a short notice cancellation and we may charge up to 100% of the fee for that visit${fee}, as the NDIS Pricing Arrangements allow. We won’t charge it if we can give our cleaner other paid work in that time. There is no other cancellation fee. If we cancel a visit, there is no charge.`],
     ['Plan funding', 'The participant (or their nominee) is responsible for making sure there is enough funding in their plan for these supports, and for telling us if their plan ends, changes or runs low. If a claim is refused because of a change we weren’t told about, the participant may need to pay for supports already delivered.'],
-    ['Changes and ending this agreement', 'Any change to this agreement must be agreed in writing by both of us. Either of us can end it with 14 days’ written notice, or straight away if there is a serious breach or a risk to anyone’s safety. If the participant’s plan is reviewed or replaced, we will review this agreement with them.'],
+    ['Changes and ending this agreement', `Any change to this agreement must be agreed in writing by both of us. Either of us can end it with ${NDIS_END_NOTICE} days’ written notice (an email is enough, including from the participant’s nominee or support coordinator), or straight away if there is a serious breach or a risk to anyone’s safety. There is no termination or exit fee. During the notice period we only charge for visits that go ahead: a visit the participant no longer needs is not charged, as long as we are told by the cancellation cut-off in clause 8. If the participant’s plan is reviewed or replaced, we will review this agreement with them.`],
     ['Feedback and complaints', `We want to hear if something isn’t right. Contact Laith Humadi on 0407 026 360 or ${BRAND.email} and we will work with you to fix it. If you aren’t happy with how we handle it, you can contact the NDIS Quality and Safeguards Commission on 1800 035 544 or at ndiscommission.gov.au. You can bring an advocate or support person at any time.`],
     ['Privacy', 'We keep the participant’s personal information private and secure under the Privacy Act 1988 (Cth). We only share it with the participant’s plan manager, support coordinator or the NDIA where needed to deliver and claim for these supports, or where the law requires.'],
     ['Safety and insurance', 'We follow the Work Health and Safety Act 2011 (Qld). We supply our own cleaning equipment and products; tell us about any allergies or sensitivities and we will use suitable products. We hold public liability insurance of at least $20 million. We are not responsible for wear and tear or damage that was already there.'],

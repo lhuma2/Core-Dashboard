@@ -222,6 +222,8 @@
 .hub .addsow{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid #e3e8ef}
 .hub .addsowh{font-size:13px;font-weight:600;color:#2b3040}
 .hub .addsowbtns{display:flex;gap:16px;flex-wrap:wrap}
+.hub .xadd{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid #e3e8ef}
+.hub .xhead{font-size:15px}
 .hub .sowhedit{display:flex;align-items:center;gap:10px}
 .hub .fld.grow{flex:1}
 .hub .sowiedit{display:flex;gap:6px;align-items:center}
@@ -319,7 +321,7 @@
 .hub .btn.pcon{background:#e6ece9;border-color:#9fb2a9}
 .hub .pubwrap{max-width:860px;margin:0 auto}
 .hub .pubdone{max-width:816px;margin:16px auto 0;box-sizing:border-box}
-@media print{.hub .top,.hub .back,.hub .pdbar,.hub .pacc,.hub .asbanner{display:none!important}.hub .pdoc{gap:0}.hub .pcover,.hub .ppage{break-after:page;border-radius:0;border:0}.hub{background:#fff}}
+@media print{.hub .top,.hub .back,.hub .pdbar,.hub .pacc,.hub .asbanner{display:none!important}.hub .pdoc{gap:0}.hub .pcover,.hub .ppage{break-after:page;border-radius:0;border:0}.hub .pdoc>section:last-child{break-after:auto}.hub{background:#fff}}
 @container (max-width:700px){
 .hub .top{padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top))}
 .hub .logo{height:30px}
@@ -421,6 +423,8 @@
 .hub .sttext strong{font-size:13px}
 .hub .sttext span{font-size:11px}
 .hub .sitecard,.hub .extracard{padding:10px;gap:8px;border-radius:10px}
+.hub .xhead{font-size:13px}
+.hub .xadd{padding-top:10px;gap:6px}
 .hub .sitehead{font-size:13px}
 .hub .ncrow.pair{grid-template-columns:minmax(0,1fr);gap:10px;padding-top:12px}
 .hub .ncrow.pair .sitecard{position:static}
@@ -1033,3 +1037,20 @@
 }
 .hub .invtotal{color:#3d4b45}
 .hub .card.invc.has .sval{color:#1f5aa6}
+
+/* Quote PDF: cover fills page 1, then scope, terms, price and contact flow on together (no forced page per section) */
+@media print{
+.hub .qdoc .pcover{box-sizing:border-box;height:266mm;min-height:0;break-after:page}
+.hub .wrap:has(.qdoc){padding:0!important}
+.hub .qdoc .ppage{break-after:auto;padding:0;font-size:13px}
+.hub .qdoc .ppage+.ppage{margin-top:6mm;padding-top:5mm;border-top:1px solid #e3e6ea}
+.hub .qdoc .pterms{gap:12px 32px}
+.hub .qdoc .pfootsig{margin-top:14px}
+.hub .qdoc .pfoot{margin-top:14px;break-before:avoid}
+.hub .qdoc .ppage+.ppage .pdhead{display:none}
+.hub .qdoc .pdhead{margin-bottom:14px}
+.hub .qdoc .ppage:nth-of-type(3){break-before:page;margin-top:0;padding-top:0;border-top:0}
+.hub .qdoc .ppage:nth-of-type(3) .pdhead{display:flex}
+.hub .qdoc .ph2{font-size:24px;margin-bottom:12px;break-after:avoid}
+.hub .qdoc .pgroup,.hub .qdoc .pterms>div,.hub .qdoc .pprice,.hub .qdoc .paddon,.hub .qdoc .pcharges,.hub .qdoc .pfootsig,.hub .qdoc .pexcl{break-inside:avoid}
+}

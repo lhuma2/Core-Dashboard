@@ -164,7 +164,7 @@ export function HomeView({ h, history, docs, cleaners, quotes, today, from, phot
           const total = x.type === 'eol' ? eTotal(x) : qMoney(x.price)
           return (
             <div className="cpdoc" key={x.id}>
-              <span className="cpxm"><strong>{x.heading || 'Quote'} <span className={cls}>{tag}</span></strong><span>{x.ref} · {total > 0 ? cash2(total) + ' incl GST' : 'No price yet'} · {dShort(x.created)}</span></span>
+              <span className="cpxm"><strong>{x.heading || 'Quote'} <span className={cls}>{tag}</span></strong><span>{x.ref} · {total > 0 ? cash2(total) + (x.ndis ? ' GST-free' : ' incl GST') : 'No price yet'} · {dShort(x.created)}</span></span>
               <Link className="btn log" href={`${base}/quotes/${x.id}`} aria-label={'Open ' + x.ref}>Open</Link>
             </div>
           )

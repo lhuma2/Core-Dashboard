@@ -2,8 +2,8 @@
 // An agreement reads from the home while it's a draft; when it's sent, everything shown (particulars, scope and the
 // clauses) is locked into `snap`, so a signed agreement never changes afterwards.
 import { RES_CLAUSES } from './res-clauses'
-import { ndisOf, ndisPeople, ndisClauses, ndisScope, ndisRateFor, visitPrice, hoursText, travelText, payText, termText, NDIS_ITEM, NDIS_ITEM_NAME, NDIS_TITLE, type Ndis } from './ndis'
-import { cash2, dLong, dShort, eAddsOn, eLines, eTotal, eUnits, EOL_ADDK, qAddLines, qMoney, Q_TYPE, Q_WINF, type Quote, type WinFreq } from './home-quotes'
+import { ndisOf, ndisPeople, ndisClauses, ndisScope, ndisRateFor, hoursNum, hoursText, travelText, feesText, cancelText, payText, termText, NDIS_ITEM, NDIS_ITEM_NAME, NDIS_TITLE, type Ndis } from './ndis'
+import { cash2, dLong, dShort, eAddsOn, eLines, eTotal, eUnits, EOL_ADDK, qAddLines, qMoney, xAdds, xLines, Q_TYPE, Q_WINF, type Quote, type WinFreq } from './home-quotes'
 
 export const RES_PAY = 'Due on the day of each service; payments not made on the day incur a 10% late fee'
 export const RES_TERM = 'No fixed term'
@@ -38,6 +38,14 @@ const DAY_NAME: Record<string, string> = { mon: 'Monday', tue: 'Tuesday', wed: '
 const joinAnd = (a: string[]) => (a.length <= 1 ? a[0] || '' : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1])
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
 
+/** The finish time `hours` after a start, like 13:00 + 2 → 3pm. '' when it runs past midnight or there are no hours. */
+export function endTime(start: string, hours: number): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(start || '')
+  if (!m || !(hours > 0)) return ''
+  const mins = +m[1] * 60 + +m[2] + Math.round(hours * 60)
+  if (mins >= 24 * 60) return ''
+  return t12s(String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0'))
+}
 /** 07:30 → 7:30am, 13:00 → 1pm */
 export function t12s(t?: string | null): string {
   const m = /^(\d{1,2}):(\d{2})/.exec(t || '')
@@ -116,6 +124,7 @@ export function snapFromQuote(q: Quote, a: { street: string; suburb: string; pos
   if (q.windows.on) adds.push('Internal windows ' + cash2(qMoney(q.windows.price)) + (rec ? ', ' + Q_WINF[q.windows.freq || 'monthly'] : ''))
   if (deepCarpet) adds.push('Carpet steam cleaning ' + cash2(qMoney(q.carpet.price)))
   if (eol) for (const x of eAddsOn(q)) adds.push((EOL_ADDK[x.k]?.label || x.k) + (eUnits(x) ? ' × ' + eUnits(x) : '') + ' ' + cash2(qMoney(x.price)))
+  for (const x of xAdds(q)) adds.push(x.name.trim() + ' ' + cash2(qMoney(x.price)))
   const extras = adds.length ? [{ k: 'Add-ons', v: adds.join('; ') + ' (including GST)' }] : []
   const parts = particulars(h, extras)
   parts.splice(4, 0, { k: 'Quote', v: q.ref + ', ' + Q_TYPE[q.type] })
@@ -125,6 +134,7 @@ export function snapFromQuote(q: Quote, a: { street: string; suburb: string; pos
   if (q.windows.on) scope.push({ heading: 'Internal windows (add-on)', items: qAddLines(q, 'windows') })
   if (deepCarpet) scope.push({ heading: 'Carpet steam cleaning (add-on)', items: qAddLines(q, 'carpet') })
   if (eol) for (const x of eAddsOn(q)) scope.push({ heading: (EOL_ADDK[x.k]?.label || x.k) + ' (add-on)', items: eLines(x) })
+  for (const x of xAdds(q)) scope.push({ heading: x.name.trim() + ' (add-on)', items: xLines(x) })
   return { parts, scope, clauses: RES_CLAUSES }
 }
 
@@ -138,7 +148,7 @@ export function snapFromHome(h: HomeLike, today?: string): AgrSnap {
 /** An NDIS participant's service agreement: their details, the support, hours and rate, GST-free. */
 export function ndisSnap(h: HomeLike, n: Ndis, today: string): AgrSnap {
   const rate = ndisRateFor(today, h.first_clean)
-  const per = visitPrice(n, rate)
+  const days = h.kind === 'recurring' ? h.days : null
   const parts: Part[] = [{ k: 'Participant', v: h.name }]
   const people = ndisPeople(n)
   const at = (k: string) => people.filter(p => p.k === k)
@@ -147,16 +157,17 @@ export function ndisSnap(h: HomeLike, n: Ndis, today: string): AgrSnap {
   parts.push(
     { k: 'Support item', v: NDIS_ITEM + ' ' + NDIS_ITEM_NAME },
     { k: 'Commencement date', v: h.first_clean ? dLong(h.first_clean) : 'To be confirmed' },
-    { k: 'Frequency', v: freqLong(h) + (h.start_time ? ', from ' + t12s(h.start_time) : '') },
+    { k: 'Frequency', v: freqLong(h) + (h.start_time ? (endTime(h.start_time, hoursNum(n)) ? ', ' + t12s(h.start_time) + ' to ' + endTime(h.start_time, hoursNum(n)) : ', from ' + t12s(h.start_time)) : '') },
     { k: 'Hours', v: hoursText(n) + ' per visit' },
     { k: 'Rate', v: cash2(rate) + ' per hour, GST-free (the NDIS price limit)' },
     { k: 'Travel', v: travelText(n, rate) },
-    { k: 'Fees', v: 'Up to ' + cash2(per) + ' per visit, GST-free' },
+    { k: 'Fees', v: feesText(n, rate) },
+    { k: 'Cancelling a visit', v: cancelText(n, rate, days) },
     { k: 'Payment', v: payText(n) },
     { k: 'Term', v: termText(n) },
   )
   return {
-    title: NDIS_TITLE, parts, scope: ndisScope(homeText(h), n), clauses: ndisClauses(n),
+    title: NDIS_TITLE, parts, scope: ndisScope(homeText(h), n), clauses: ndisClauses(n, { rate, days }),
     ndis: { participant: h.name, nominee: n.nominee.trim(), copyTo: n.managed === 'plan' ? n.pmEmail.trim() : '' },
   }
 }

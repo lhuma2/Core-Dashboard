@@ -22,7 +22,7 @@ export function AgreementAdminBar({ id, ref_, code, status, email, client, draft
   return (
     <>
       {status === 'draft' && <>
-        <p className="dp">{draftNote}</p>
+        <p className="dp noprint">{draftNote}</p>
         {sending ? (
           <div className="sendbox">
             <label className="fld"><span>Send the signing link to</span><input type="email" autoComplete="off" autoCapitalize="off" value={to} onChange={e => { setTo(e.target.value); setErr('') }} /></label>

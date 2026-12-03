@@ -12,7 +12,9 @@ export function QuoteDocument({ d }: { d: QuoteDoc }) {
     </div>
   )
   return (
-    <div className="pdoc">
+    <div className="pdoc qdoc">
+      {/* Printing: A4 with even margins, so the cover fills page 1 and the rest flows on without half-empty pages. */}
+      <style>{'@media print{@page{size:A4;margin:12mm}html,body{background:#fff!important}}'}</style>
       <section className="pcover qcover">
         <div className="pctop">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -43,7 +45,7 @@ export function QuoteDocument({ d }: { d: QuoteDoc }) {
             </div>
           ))}
         </div>
-        {d.charges && <div className="pcharges"><div className="pchargesh">✶ Subject to additional charges</div><p>{d.charges}</p></div>}
+        {d.charges && <div className="pcharges"><div className="pchargesh">✶ {d.chargesHead}</div><p>{d.charges}</p></div>}
         {!d.isEol && <p className="pexcl">{d.excl}</p>}
       </section>
 
@@ -53,7 +55,7 @@ export function QuoteDocument({ d }: { d: QuoteDoc }) {
         <div className="pterms">
           {d.terms.map((t, i) => <div key={i}><span className="pin">{i + 1}</span><p>{t}</p></div>)}
         </div>
-        <p className="pexcl">Full terms are set out in Core Cleaning&apos;s Master Terms &amp; Conditions, which apply to this quote.</p>
+        <p className="pexcl">{d.termsNote}</p>
       </section>
 
       <section className="ppage">
@@ -61,11 +63,11 @@ export function QuoteDocument({ d }: { d: QuoteDoc }) {
         <h2 className="ph2">Your price</h2>
         <div className="pprice">
           <div><div className="pkick g">{d.priceKick}</div><div>{d.only ? d.priceSub : d.homeLine}</div>{d.hoursLine && <div>{d.hoursLine}</div>}</div>
-          <div className="pamt"><div className="pamtrow"><b>{d.price}</b><span className="per">{d.per}</span></div><span className="gst">Incl. GST</span></div>
+          <div className="pamt"><div className="pamtrow"><b>{d.price}</b><span className="per">{d.per}</span></div><span className="gst">{d.gst}</span></div>
         </div>
         {d.addons.length > 0 && <p className="pp paddlead">{d.addonsLead}</p>}
-        {d.addons.map(a => (
-          <div className="paddon" key={a.name}>
+        {d.addons.map((a, ai) => (
+          <div className="paddon" key={ai}>
             <div>
               <div className="pkick g">Add-on: {a.name}</div>
               {a.desc && <div>{a.desc}</div>}

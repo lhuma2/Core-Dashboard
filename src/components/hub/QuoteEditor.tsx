@@ -10,8 +10,9 @@ import { setFlash } from '@/lib/hub/flash'
 import { useDiv } from '@/lib/hub/use-div'
 import { hrsText, quoteCalc, resWindowsPrice, RES_CARPET_ROOM } from '@/lib/hub/price-calc'
 import {
-  EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, standardAddItems, webRows,
-  type EolAdd, type Quote, type QEvery, type WinFreq,
+  EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, standardAddItems, webRows, EXTRA_PRESETS,
+  ndisHoursLine, ndisQuotePrice, ndisQuoteRate, ndisQuoteTerms,
+  type EolAdd, type Quote, type QEvery, type ResExtra, type WinFreq,
 } from '@/lib/hub/home-quotes'
 
 const X = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -34,6 +35,8 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
   const set = (fn: (y: Quote) => void) => { const y: Quote = JSON.parse(JSON.stringify(q)); fn(y); follow(y); setQState(y); setErr(''); setTouched(true) }
   // While the calculator is on, the clean price and hours follow it (and a furnished add-on follows the clean).
   function follow(y: Quote) {
+    // NDIS: the price is always the hours × the NDIS price limit.
+    if (y.ndis) { const p = ndisQuotePrice(y, today); y.price = p > 0 ? String(p) : ''; return }
     if (!y.calc?.auto) return
     const c = quoteCalc(y)
     y.price = c ? String(c.price) : ''; y.hours = c ? hrsText(c.hours) : ''; y.priceFromWeb = false
@@ -76,9 +79,13 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
       if (y.heading === 'Your carpet steam cleaning quote') y.heading = 'Your end of lease clean quote'
     }
   }) }
-  const terms = eol ? EOL_TERMS : residentialTermsGlance(q.type, q.every)
+  const nd = !!q.ndis
+  const terms = eol ? EOL_TERMS : nd ? ndisQuoteTerms(q, today) : residentialTermsGlance(q.type, q.every)
   const stdScope = (y: Quote) => (y.type === 'eol' ? eolScope(y.eol?.garage, y.eol?.balcony) : residentialScope(y.type))
   const setAdd = (ai: number, fn: (a: EolAdd, y: Quote) => void) => set(y => { if (y.eol) fn(y.eol.adds[ai], y) })
+  const setX = (xi: number, fn: (x: ResExtra) => void) => set(y => { if (y.extras?.[xi]) fn(y.extras[xi]) })
+  const addX = (name: string, items: string[]) => set(y => { y.extras = y.extras || []; if (y.extras.length < 10) y.extras.push({ name, price: '', items: (items.length ? items : ['']).map(text => ({ text })) }) })
+  const xs = q.extras || []
   const winNote = q.windows.fromWeb ? 'Picked on the website at ' + cash2(qMoney(q.windows.webPrice)) + '. Shows on the quote.' : (q.windows.on ? 'Added by you. Shows on the quote.' : 'Not picked, so it is not on the quote. Tick it only if they asked another way.')
   const carNote = q.carpet.fromWeb ? 'Picked on the website at ' + cash2(qMoney(q.carpet.webPrice)) + '. Shows on the quote.' : (q.carpet.on ? 'Added by you. Shows on the quote.' : 'Not picked, so it is not on the quote. Tick it only if they asked another way.')
 
@@ -108,7 +115,8 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
       <Link className="back" href={backHref}><Back /> {from === 'client' && q.forHome ? initial.name || 'Client' : 'Quotes'}</Link>
       <h1 className="greet">{heading}</h1>
       {q.ref && <p className="sub"><span>Ref {q.ref}</span></p>}
-      {q.forHome && <p className="fhint">Started from {initial.name || 'this client'}’s page and listed there. If they accept, it goes onto their client card, unless that card still has cleans booked that this would replace. Then it gets its own card so those stay the same.</p>}
+      {nd && <p className="fhint ndisnote">NDIS participant: a one-off deep clean charged by the hour at the NDIS price limit ({cash2(ndisQuoteRate(q, today))} an hour), GST-free, with no add-ons. When it’s ready, use Download PDF and email it to their support coordinator.</p>}
+      {q.forHome && !nd && <p className="fhint">Started from {initial.name || 'this client'}’s page and listed there. If they accept, it goes onto their client card, unless that card still has cleans booked that this would replace. Then it gets its own card so those stay the same.</p>}
       {rows.length > 0 && (
         <details className="addcard webreq" open>
           <summary className="nch">What they asked for on the website</summary>
@@ -147,6 +155,7 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
             <span className="sttext"><strong>Add-ons only</strong><span>No clean. Just carpet steam cleaning, blinds or other add-ons</span></span>
           </button>
         </div>
+        : nd ? <div className="fld"><span>Type of clean</span><div className="freqread">NDIS deep clean, one-off</div></div>
         : <div className="stypes" role="radiogroup" aria-label="Type of clean">
           <button type="button" role="radio" className={q.type === 'deep' ? 'stype on' : 'stype'} aria-checked={q.type === 'deep'}
             onClick={() => { if (q.type !== 'deep') set(y => { y.type = 'deep'; y.scope = residentialScope('deep'); if (y.every !== 'oneoff') y.every = 'oneoff' }) }}>
@@ -185,10 +194,20 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
         </>}
 
         <h2 className="nch"><span className="qstep">3</span> Terms</h2>
-        <p className="nchint">Your standard quote terms go in automatically, matched to a one-off or regular clean. They show on the quote in this order.</p>
+        <p className="nchint">{nd ? 'The NDIS terms go in automatically, matched to the participant’s plan management. They show on the quote in this order.' : 'Your standard quote terms go in automatically, matched to a one-off or regular clean. They show on the quote in this order.'}</p>
         <ol className="qterms">{terms.map((t, i) => <li key={i}>{t}</li>)}</ol>
 
         <h2 className="nch"><span className="qstep">4</span> Price</h2>
+        {nd && <>
+          <div className="ncgrid">
+            <label className="fld half"><span>Total hours <span className="req" aria-hidden="true">*</span><span className="sr">(required)</span></span><input type="text" inputMode="decimal" autoComplete="off" placeholder="e.g. 6.75" value={q.hours} onChange={e => { const v = e.target.value.replace(/[^0-9.]/g, '').slice(0, 5); set(y => { y.hours = v }) }} /></label>
+            <label className="fld half"><span>Cleaners working together</span><select value={String(q.ndis!.cleaners || 1)} onChange={e => { const v = +e.target.value; set(y => { if (y.ndis) y.ndis.cleaners = v }) }}>{['1', '2', '3'].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+            <label className="fld half"><span>Clean date (optional)</span><input type="date" min={today} value={q.start} onChange={e => { const v = e.target.value; set(y => { y.start = v }) }} /></label>
+          </div>
+          <p className="money" data-testid="ndis-price">{price > 0 ? <><strong>{cash2(price)}</strong> GST-free · {q.hours} hours × {cash2(ndisQuoteRate(q, today))}</> : 'Add the hours to see the price.'}</p>
+          {price > 0 && <p className="fhint">{ndisHoursLine(q)}.</p>}
+        </>}
+        {!nd && <>
         {!only && <div className="calcbox" role="group" aria-label="Price calculator">
           <div className="calchead"><strong>Price calculator</strong><span>Same rates as the website</span></div>
           <div className="calcopts">
@@ -274,17 +293,51 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
             </>}
           </div>
         )}
-        {q.type === 'general' && <p className="fhint">Standard cleans only offer the windows add-on.</p>}
+        {!eol && q.every === 'oneoff' && <div className="extracard" data-testid="own-addons">
+          <strong className="xhead">Your own add-ons</strong>
+          <p className="fhint">Anything else they asked for, like a fridge interior or a garage sweep out. Each one shows on the quote with its price and what’s included.</p>
+          {xs.map((x, xi) => {
+            const label = (x.name || '').trim() || 'add-on ' + (xi + 1)
+            return (
+              <div className="xadd" key={xi} data-testid={'own-addon-' + xi}>
+                <div className="ncgrid">
+                  <label className="fld half"><span>Add-on name</span><input type="text" autoComplete="off" placeholder="e.g. Fridge interior" value={x.name} onChange={e => { const v = e.target.value; setX(xi, z => { z.name = v }) }} /></label>
+                  <label className="fld half"><span>Price ($, incl GST)</span><input type="text" inputMode="decimal" autoComplete="off" value={x.price} onChange={e => { const v = e.target.value; setX(xi, z => { z.price = v }) }} /></label>
+                </div>
+                <div className="addsow">
+                  <span className="addsowh">What’s included</span>
+                  {!x.items.length && <p className="nchint">Nothing listed. Add a task.</p>}
+                  {x.items.map((it, ii) => (
+                    <div className="sowiedit" key={ii}>
+                      <input type="text" className="sowin" value={it.text} aria-label="Task" onChange={e => { const v = e.target.value; setX(xi, z => { z.items[ii].text = v }) }} />
+                      <button type="button" className="iconbtn" aria-label={`Remove ${it.text || 'task ' + (ii + 1)} from ${label}`} onClick={() => setX(xi, z => { z.items.splice(ii, 1) })}><X /></button>
+                    </div>
+                  ))}
+                  <div className="addsowbtns">
+                    <button type="button" className="linkbtn" onClick={() => setX(xi, z => { if (z.items.length < 30) z.items.push({ text: '' }) })}>+ Add task</button>
+                    <button type="button" className="linkbtn danger" aria-label={'Remove ' + label} onClick={() => set(y => { y.extras?.splice(xi, 1) })}>Remove add-on</button>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+          {xs.length < 10 && <div className="addsowbtns">
+            {EXTRA_PRESETS.filter(pr => !xs.some(x => (x.name || '').trim().toLowerCase() === pr.name.toLowerCase())).map(pr => <button type="button" className="linkbtn" key={pr.name} onClick={() => addX(pr.name, pr.items)}>+ {pr.name}</button>)}
+            <button type="button" className="linkbtn" onClick={() => addX('', [])}>+ Other add-on</button>
+          </div>}
+        </div>}
+        {q.type === 'general' && q.every !== 'oneoff' && <p className="fhint">Regular cleans only offer the windows add-on.</p>}
         {total && <p className="money">{total}</p>}
         {only && shown > 0 && <p className="money">Ex GST {cash2(shown / 1.1)} · GST {cash2(shown - shown / 1.1)}</p>}
+        </>}
 
         <h2 className="nch"><span className="qstep">5</span> Contact</h2>
         <p className="nchint">Your details close the quote: Laith Humadi, {BRAND.email}, 0407 026 360, www.{BRAND.website}.</p>
 
         {err && <p className="ferr" role="alert">{err}</p>}
         <div className="cpbtns">
-          <button type="button" className="btn call" disabled={busy} onClick={() => act('send')}>{q.status === 'sent' || q.status === 'changes' ? 'Send revised quote' : 'Send to client'}</button>
-          <button type="button" className="btn log" disabled={busy} onClick={() => act('preview')}>Save and preview</button>
+          {!nd && <button type="button" className="btn call" disabled={busy} onClick={() => act('send')}>{q.status === 'sent' || q.status === 'changes' ? 'Send revised quote' : 'Send to client'}</button>}
+          <button type="button" className={nd ? 'btn call' : 'btn log'} disabled={busy} onClick={() => act('preview')}>Save and preview</button>
           <button type="button" className="btn log" disabled={busy} onClick={() => act('draft')}>Save draft</button>
           <Link className="btn log" href={backHref}>Cancel</Link>
         </div>

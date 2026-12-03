@@ -12,7 +12,7 @@ import { sendEmail } from '@/lib/email'
 import { sendPushToRole } from '@/lib/push'
 import { brisbaneToday } from '@/lib/hub/figures'
 import {
-  bodyOf, cash2, eAddsOn, eTotal, eUnits, EOL_ADDK, qMoney, qCheck, qClean, qSaveCheck, quoteOf, quoteRef, quoteDoc, QUOTE_TERMS_V, dLong, DECLINE_REASONS, QUOTE_COLS,
+  bodyOf, cash2, eAddsOn, eTotal, eUnits, EOL_ADDK, qMoney, xAdds, qCheck, qClean, qSaveCheck, quoteOf, quoteRef, quoteDoc, QUOTE_TERMS_V, dLong, DECLINE_REASONS, QUOTE_COLS, NDIS_Q_SEND,
   type Quote, type QuoteRow,
 } from '@/lib/hub/home-quotes'
 import { snapFromQuote } from '@/lib/hub/home-agreements'
@@ -38,8 +38,10 @@ const quoteSchema = z.object({
     adds: z.array(z.object({ k: z.enum(['carpet', 'blinds', 'walls', 'furnished', 'mattress', 'sofa', 'fridge']), on: z.boolean(), qty: s(3), price: s(20), fromWeb: z.boolean(), webPrice: s(20), items: z.array(task).max(30) })).max(10),
     only: z.boolean().optional(),
   }).optional(),
+  extras: z.array(z.object({ name: s(120), price: s(20), items: z.array(task).max(30) })).max(10).optional(),
   calc: z.object({ auto: z.boolean(), pets: z.boolean().optional(), unit: z.boolean().optional() }).optional(),
   forHome: z.string().uuid().optional(),
+  ndis: z.object({ managed: s(10), cleaners: z.number().int().min(1).max(3) }).optional(),
 }).passthrough()
 
 function siteUrl(): string {
@@ -179,12 +181,34 @@ export async function resendQuote(id: string): Promise<Done> {
   const q = await loadQuote(db, id)
   if (!q) return { ok: false, error: 'That quote was deleted.' }
   if (q.status !== 'sent' || !q.sentTo) return { ok: false, error: `${q.ref} isn’t waiting on the client.` }
+  if (q.ndis) return { ok: false, error: NDIS_Q_SEND }
   if (process.env.RESEND_API_KEY) {
     const r = await sendEmail(q.sentTo, `Your quote from Core Cleaning (${q.ref})`, quoteEmail(q, `${siteUrl()}/q/${q.code}`, false, today))
     if (!r.success) return { ok: false, error: 'The email didn’t send. Try again in a minute.' }
     return { ok: true, id, toast: `Quote sent again to ${q.sentTo}.` }
   }
   return { ok: true, id, toast: `This is the test site, so no email went out. Use Copy link to open the client’s page.` }
+}
+
+const homeOk = (h?: string): h is string => /^[0-9a-f-]{36}$/.test(h || '')
+/** NDIS quote: Laith emails the PDF himself, then marks it sent here. No email goes from the hub. */
+export async function markNdisQuoteSent(id: string): Promise<Done> {
+  const denied = await requireStaff()
+  if (denied) return { ok: false, error: denied }
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: 'That quote was deleted.' }
+  const today = brisbaneToday()
+  const db = createClient() as any
+  const q = await loadQuote(db, id)
+  if (!q) return { ok: false, error: 'That quote was deleted.' }
+  if (!q.ndis) return { ok: false, error: 'Only NDIS quotes are marked as sent by hand.' }
+  if (q.status !== 'draft' && q.status !== 'changes') return { ok: false, error: `${q.ref} is already marked as sent.` }
+  const to = (q.email || '').trim()
+  if (!z.string().email().safeParse(to).success) return { ok: false, error: 'Add the support coordinator’s email to the quote first (Edit), then mark it as sent.' }
+  const { error } = await db.from('home_quotes').update({ status: 'sent', sent_to: to, sent_at: today, home_id: homeOk(q.forHome) ? q.forHome : null, body: { ...bodyOf(q), tv: QUOTE_TERMS_V } }).eq('id', id).in('status', ['draft', 'changes'])
+  if (error) return { ok: false, error: NO_DB }
+  if (homeOk(q.forHome)) await db.from('home_history').insert({ home_id: q.forHome, date: today, text: `NDIS quote ${q.ref} emailed to ${to} as a PDF` }).then(() => {}, () => {})
+  refresh()
+  return { ok: true, id, toast: `${q.ref} marked as sent to ${to}. It’s on the client’s page too.` }
 }
 
 /** Delete any quote except an accepted one. */
@@ -210,7 +234,9 @@ async function openByCode(code: string): Promise<{ db: any; q: Quote } | null> {
   if (!codeOk(code)) return null
   const db = createAdminClient() as any
   const { data } = await db.from('home_quotes').select(QUOTE_COLS).eq('code', code).maybeSingle()
-  return data ? { db, q: quoteOf(data as QuoteRow) } : null
+  const q = data ? quoteOf(data as QuoteRow) : null
+  // NDIS quotes go out as a PDF only: accepting online would set the participant up as a GST client.
+  return q && !q.ndis ? { db, q } : null
 }
 
 export async function clientAskChanges(code: string, note: string): Promise<Pub> {
@@ -278,6 +304,16 @@ export async function clientAccept(code: string, a: { street: string; suburb: st
       const first = ((hist as any[]) || []).find(r => String(r.text).startsWith('Accepted quote'))
       if (first) await o.db.from('home_history').update({ text: (first.text + '. Add-ons: ' + list(true)).slice(0, 1000) }).eq('id', first.id)
     }
+  }
+  // Residential one-off: your own add-ons (e.g. fridge interior) go in the notes and the history line, like End of Lease add-ons.
+  const xs = cur.type !== 'eol' ? xAdds(cur).filter(x => x.name.trim()) : []
+  if (xs.length && made?.home) {
+    const list = (withPrice: boolean) => xs.map(x => x.name.trim() + (withPrice ? ' (' + cash2(qMoney(x.price)) + ')' : '')).join(', ')
+    const kept = String(((await o.db.from('homes').select('notes').eq('id', made.home).maybeSingle()).data as any)?.notes || '').trim()
+    await o.db.from('homes').update({ notes: [kept, 'Add-ons: ' + list(true)].filter(Boolean).join('. ').slice(0, 3000) }).eq('id', made.home)
+    const { data: hist } = await o.db.from('home_history').select('id, text').eq('home_id', made.home)
+    const first = ((hist as any[]) || []).filter(r => String(r.text).startsWith('Accepted quote ' + cur.ref)).pop()
+    if (first) await o.db.from('home_history').update({ text: (first.text + '. Add-ons: ' + list(true)).slice(0, 1000) }).eq('id', first.id)
   }
   const agreeCode = String(made?.code || '')
   if (agreeCode && cur.email && process.env.RESEND_API_KEY) {

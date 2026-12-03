@@ -26,7 +26,7 @@ export default async function ClientQuotePage({ params }: { params: { code: stri
   const { data } = await db.from('home_quotes').select(QUOTE_COLS).eq('code', params.code).maybeSingle()
   if (!data) return bad
   const q = quoteOf(data as QuoteRow)
-  if (q.status === 'draft') return bad
+  if (q.status === 'draft' || q.ndis) return bad // NDIS quotes go out as a PDF only, never as a link to accept
   const today = brisbaneToday()
   // Accepted with the agreement still to sign: point them to it.
   let signHref: string | undefined

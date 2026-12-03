@@ -74,20 +74,20 @@ export function QuoteList({ quotes, initial }: { quotes: Quote[]; initial: Show 
         {rows.map(x => {
           const [tag, tagCls] = Q_STATE[x.status]
           const canEdit = x.status === 'draft' || x.status === 'changes' || x.status === 'sent'
-          const canSend = x.status === 'draft' || x.status === 'changes'
+          const canSend = (x.status === 'draft' || x.status === 'changes') && !x.ndis
           return (
             <div className="docrow" key={x.id} data-testid="quote-row">
               <div className="drtop">
-                <span className="drmain"><strong>{x.name || 'No name yet'}</strong><span>{x.ref} · {qWhatLine(x)}</span></span>
+                <span className="drmain"><strong>{x.name || 'No name yet'}</strong><span>{x.ref} · {x.ndis ? 'NDIS deep clean · ' + (x.hours || '?') + ' hrs' : qWhatLine(x)}</span></span>
                 <span className={tagCls}>{tag}</span>
               </div>
-              <div className="probmeta">{(x.type === 'eol' ? eTotal(x) : qMoney(x.price)) > 0 ? cash(x.type === 'eol' ? eTotal(x) : qMoney(x.price)) + (x.every === 'oneoff' ? '' : ' a clean') : 'No price'} · {qMeta(x)}</div>
+              <div className="probmeta">{(x.type === 'eol' ? eTotal(x) : qMoney(x.price)) > 0 ? cash(x.type === 'eol' ? eTotal(x) : qMoney(x.price)) + (x.ndis ? ' GST-free' : x.every === 'oneoff' ? '' : ' a clean') : 'No price'} · {qMeta(x)}</div>
               {x.source === 'website' && <div className="probmeta">Website: {(x.type === 'eol' ? [x.req.hours, 'estimated total ' + (x.req.estimatedTotal || 'none')] : [x.req.frequency, x.req.hours, 'calculator price ' + (x.req.priceInc || 'none')]).filter(Boolean).join(', ')}</div>}
               <div className="sheetbtns">
                 {canEdit && <Link className="btn log" href={`${base}/quotes/${x.id}/edit`}>{x.status === 'sent' ? 'Revise' : 'Edit'}</Link>}
                 <Link className="btn log" href={`${base}/quotes/${x.id}`}>View quote</Link>
                 {canSend && <button type="button" className="btn call" onClick={() => { setSending(x.id!); setSendTo(x.email || ''); setErr(''); setConfirming(null) }}>{x.status === 'changes' ? 'Send revised quote' : 'Send to client'}</button>}
-                {x.status === 'sent' && <>
+                {x.status === 'sent' && !x.ndis && <>
                   <button type="button" className="btn log" disabled={busy} onClick={() => start(async () => done(await resendQuote(x.id!)))}>Resend</button>
                   <button type="button" className="btn log" onClick={() => copy(x.code!)}>Copy link</button>
                   <a className="btn log" href={`/q/${x.code}`} target="_blank" rel="noreferrer">See what the client sees</a>
