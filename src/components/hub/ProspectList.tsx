@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { callLead, logLead, undoLeadLog, deleteLead, restoreLead, importLeads } from '@/actions/hub-prospecting'
-import { LEAD_CHIPS, inLeadF, leadTag, type Lead, type LeadF } from '@/lib/hub/prospecting'
+import { LEAD_CHIPS, inLeadF, leadTag, isEmail, type Lead, type LeadF } from '@/lib/hub/prospecting'
 
 const NO_DB = 'Couldn’t reach the hub. Check your connection and try again.'
+const NEW = '__new'
 const Phone = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg>
 const Up = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></svg>
 
@@ -15,6 +16,8 @@ export function ProspectList({ leads, initial }: { leads: Lead[]; initial: LeadF
   const [f, setF] = useState<LeadF>(initial)
   const [menu, setMenu] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
+  const [to, setTo] = useState('') // the Log menu's Send to: one of their addresses, or NEW to type one
+  const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => Promise<void> } | null>(null)
   const [extra, setExtra] = useState<Record<string, number>>({}) // calls counted on this screen, until the refresh lands
@@ -32,6 +35,14 @@ export function ProspectList({ leads, initial }: { leads: Lead[]; initial: LeadF
     } catch { setToast({ text: NO_DB }) } finally { setBusy(null) }
   }
   const pick = (id: LeadF) => { setF(id); setMenu(null); setConfirm(null) }
+  const openMenu = (l: Lead) => { setMenu(l.id); setConfirm(null); setTo(l.sendTo || (l.emails.length ? l.emails[0] : NEW)); setTyped('') }
+  /** The address to send to, '' for no email, or null when what was typed isn't an email yet. */
+  const recipient = (): string | null => {
+    if (to !== NEW) return to
+    const t = typed.trim()
+    if (!t) return ''
+    return isEmail(t) ? t : null
+  }
 
   return (
     <>
@@ -76,19 +87,38 @@ export function ProspectList({ leads, initial }: { leads: Lead[]; initial: LeadF
                       callLead(l.id).then(r => { if (!r.ok) { setExtra(x => ({ ...x, [l.id]: (x[l.id] || 1) - 1 })); setToast({ text: r.error }) } else { refresh() } }).catch(() => setToast({ text: NO_DB }))
                     }}><Phone />Call</a>
                   : <span className="btn call" aria-disabled="true" title="No phone number">No phone</span>}
-                <button type="button" className="btn log" aria-expanded={open} onClick={() => { setMenu(open ? null : l.id); setConfirm(null) }}>Log</button>
+                <button type="button" className="btn log" aria-expanded={open} onClick={() => { if (open) setMenu(null); else openMenu(l) }}>Log</button>
               </div>
               {open && (
                 <div className="logmenu">
+                  <div className="sendto">
+                    <label htmlFor={'to-' + l.id}>Send to</label>
+                    {l.emails.length > 0 && (
+                      <select id={'to-' + l.id} value={to} onChange={e => { setTo(e.target.value); setTyped('') }}>
+                        {l.emails.map(e => <option key={e} value={e}>{e}</option>)}
+                        <option value={NEW}>Another email…</option>
+                      </select>
+                    )}
+                    {to === NEW && (
+                      <input id={l.emails.length ? undefined : 'to-' + l.id} aria-label={l.emails.length ? 'Another email' : undefined} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                        placeholder={l.emails.length ? 'Type their email' : 'Their email (leave blank to send nothing)'} value={typed} maxLength={200}
+                        autoFocus={l.emails.length > 0} onChange={e => setTyped(e.target.value)} />
+                    )}
+                  </div>
                   {(['walkthrough', 'follow_up'] as const).map(k => (
-                    <button key={k} type="button" className="opt" disabled={busy === l.id} onClick={() => run(l.id, () => logLead(l.id, k), r => {
+                    <button key={k} type="button" className="opt" disabled={busy === l.id} onClick={() => {
+                      const dest = recipient()
+                      if (dest === null) { setToast({ text: 'That isn’t an email address. Check it and try again.' }); return }
+                      if (to === NEW && !dest && l.emails.length) { setToast({ text: 'Type their email, or pick one from the list.' }); return }
+                      run(l.id, () => logLead(l.id, k, dest || null), r => {
                       setMenu(null)
                       const prev = (r as any).prev
                       setToast({ text: (r as any).toast, undo: async () => { const u = await undoLeadLog(l.id, prev); if (!u.ok) setToast({ text: u.error }); else { setToast(null); refresh() } } })
-                    })}>{k === 'walkthrough' ? 'Walk-through' : 'Follow-up'}</button>
+                    })
+                    }}>{k === 'walkthrough' ? 'Walk-through' : 'Follow-up'}</button>
                   ))}
                   <button type="button" className="opt danger" onClick={() => { setMenu(null); setConfirm(l.id) }}>Delete lead</button>
-                  <p className="optnote">{l.email ? `Walk-through and Follow-up email your capability statement to ${l.email}.` : 'No email on file, so logging will not send anything.'}</p>
+                  <p className="optnote">{(() => { const d = recipient(); return d ? `Walk-through and Follow-up email your capability statement to ${d}.` : d === '' ? 'No email, so logging will not send anything.' : 'Finish typing their email, then pick Walk-through or Follow-up.' })()}</p>
                 </div>
               )}
               {confirm === l.id && (

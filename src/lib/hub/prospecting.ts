@@ -4,6 +4,10 @@ export type LeadStatus = 'new' | 'called' | 'follow_up' | 'walkthrough' | 'conve
 export interface Lead {
   id: string; company: string; name: string; phone: string; email: string; address: string
   calls: number; status: LeadStatus
+  /** Every address we know for them: the saved email first, then others typed in when logging. */
+  emails: string[]
+  /** The address the next follow-up goes to by default: the last one used, else the saved email. */
+  sendTo: string
 }
 export type LeadF = 'all' | 'new' | 'follow_up' | 'walkthrough'
 export const LEAD_CHIPS: [LeadF, string][] = [['all', 'All'], ['new', 'To call'], ['follow_up', 'Follow-up'], ['walkthrough', 'Walk-through']]
@@ -17,6 +21,9 @@ export function leadTag(s: LeadStatus): [string, string] {
   if (s === 'not_interested') return ['Not interested', 'tag draft']
   return ['', '']
 }
+
+/** A plain email check, the same on the phone and the server. */
+export const isEmail = (s: string) => s.length <= 200 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s)
 
 // ── CSV import (moved from the old hub's cold-call import, columns found by their header) ──
 
