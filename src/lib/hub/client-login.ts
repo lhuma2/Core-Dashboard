@@ -13,12 +13,17 @@ export type LoginResult =
   | { ok: false; error: string }
 
 function welcomeMail(first: string, email: string, pw: string, site: string): string {
+  // Full https:// address and a real link: a bare "portal.example.com/client/login" isn't clickable in Outlook,
+  // and typed into a search bar it never reaches the portal.
+  const base = /^https?:\/\//.test(site) ? site : `https://${site}`
+  const login = `${base.replace(/\/$/, '')}/client/login`
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px 16px;color:#13201a">
   <div style="background:#00250e;color:#fff;padding:18px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:700">Core Cleaning</div>
   <div style="border:1px solid #d5dfda;border-top:0;border-radius:0 0 10px 10px;padding:22px 20px;font-size:15px;line-height:1.5">
     <p style="margin:0 0 12px">Hi ${esc(first)},</p>
     <p style="margin:0 0 12px">Welcome to Core Cleaning. Your client portal is ready. You can see your upcoming cleans, ask for photos or an extra clean, send us a request and find your documents, all in one place.</p>
-    <p style="margin:0 0 12px;background:#f3f5f4;border-radius:8px;padding:10px 12px;font-family:Menlo,monospace;font-size:14px">Website: ${esc(site.replace(/^https?:\/\//, ''))}/client/login<br>Username: ${esc(email)}<br>Password: ${esc(pw)}</p>
+    <p style="margin:0 0 16px;text-align:center"><a href="${esc(login)}" style="display:inline-block;background:#00250e;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 22px;border-radius:8px">Open your client portal</a></p>
+    <p style="margin:0 0 12px;background:#f3f5f4;border-radius:8px;padding:10px 12px;font-family:Menlo,monospace;font-size:14px;word-break:break-all">Website: <a href="${esc(login)}" style="color:#00250e;font-weight:700">${esc(login)}</a><br>Username: ${esc(email)}<br>Password: ${esc(pw)}</p>
     <p style="margin:0 0 12px">The first time you log in it will ask you to choose your own password. On iPhone, open the portal in Safari, tap Share, then Add to Home Screen so it works like an app.</p>
     <p style="margin:0">Kind regards,<br><strong>Laith Humadi</strong><br>Core Cleaning · 0407 026 360 · ${BRAND.email}</p>
   </div></div>`
