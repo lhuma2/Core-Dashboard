@@ -6,6 +6,7 @@
 import type { QuoteRequest } from '@/lib/documents/quote-request'
 import { brisbaneToday } from './figures'
 import { ndisRateFor, NDIS_ITEM, NDIS_ITEM_NAME } from './ndis'
+import { RES_OVEN_PRICE } from './price-calc'
 
 /** The Brisbane calendar day of a timestamp (the website sends UTC times). */
 function brisbaneDay(ts?: string): string | undefined { if (!ts) return undefined; const d = new Date(ts); return isNaN(+d) ? ts.slice(0, 10) : brisbaneToday(d) }
@@ -80,7 +81,8 @@ export function xAdds(q: { type?: QType; every?: QEvery; extras?: ResExtra[] }):
 export function xLines(x: ResExtra): string[] { return (x.items || []).map(i => (i.text || '').trim()).filter(Boolean) }
 export function xTotal(q: { type?: QType; every?: QEvery; extras?: ResExtra[] }): number { return xAdds(q).reduce((t, x) => t + qMoney(x.price), 0) }
 /** Ready-made lists for your own add-ons. Pick one, then change anything. */
-export const EXTRA_PRESETS: { name: string; items: string[] }[] = [
+export const EXTRA_PRESETS: { name: string; items: string[]; price?: string; deepOnly?: boolean }[] = [
+  { name: 'Oven clean', price: String(RES_OVEN_PRICE), deepOnly: true, items: ['Inside of the oven degreased, including racks and trays', 'Oven door glass cleaned inside and out', 'Door seals and outside of the oven wiped'] },
   { name: 'Fridge interior', items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
   { name: 'Garage sweep out and dust out', items: ['Garage floor swept out', 'Cobwebs and dust removed from walls, shelving and surfaces', 'Light switches and power points wiped'] },
 ]
@@ -95,7 +97,7 @@ const tasks = (l: string[]): Task[] => l.map(text => ({ text }))
 
 export function residentialScope(type: QType): Box[] {
   const deep = [
-    { heading: 'Full kitchen', items: ['Oven, cooktop & range hood deep cleaned', 'Microwave, inside & out', 'Cupboards & drawers, inside & out', 'Benchtops & splashback degreased', 'Sink & tapware descaled'] },
+    { heading: 'Full kitchen', items: ['Cooktop, range hood & appliance fronts deep cleaned', 'Microwave, inside & out', 'Cupboards & drawers, inside & out', 'Benchtops & splashback degreased', 'Sink & tapware descaled'] },
     { heading: 'Bathrooms & ensuites', items: ['Wall & floor tiles scrubbed, grout detailed', 'Shower, screen & bathtub descaled', 'Toilet cleaned & sanitised', 'Vanity, cabinets, mirrors & fixtures', 'Exhaust fans & air vents dusted'] },
     { heading: 'Bedrooms & living areas', items: ['Wardrobes & built-ins, inside & out', 'Table tops wiped down', 'Mirrors, shelving & surfaces', 'Light fittings & ceiling fans dusted'] },
     { heading: 'Fixtures', items: ['Skirting boards wiped', 'Light switches & power points', 'Cobwebs removed throughout'] },
@@ -128,8 +130,9 @@ export function residentialTermsGlance(type: QType, every?: QEvery): string[] {
 /** Residential (deep and regular) quotes: the additional-charges line, as on End of Lease quotes. Added 19 Nov 2026. */
 export const RES_CHARGES = 'Excessive or extra-heavy mould, heavy grease or baked-on build-up, shower glass calcification or mineral deposits, and heavily soiled areas may incur an additional charge. Any variation will be confirmed with you before further work proceeds.'
 
-export function residentialExcludes(): string {
-  return 'Excludes carpet steam cleaning, pest control, rubbish removal, and any item outside the scope listed above. Table tops with excessive belongings are left untouched to avoid loss of items.'
+/** ovenOut: a deep clean whose scope and add-ons don't cover the oven (since 9 Dec 2026 the oven is an add-on). */
+export function residentialExcludes(ovenOut = false): string {
+  return 'Excludes carpet steam cleaning, ' + (ovenOut ? 'inside the oven (available as an add-on), ' : '') + 'pest control, rubbish removal, and any item outside the scope listed above. Table tops with excessive belongings are left untouched to avoid loss of items.'
 }
 
 // ── website request → quote ───────────────────────────────────
@@ -401,7 +404,8 @@ function quoteDocOnly(d: QuoteDoc, q: Quote): QuoteDoc {
 function quoteDocBase(q: Quote, today: string): QuoteDoc {
   const price = qMoney(q.price)
   const eol = q.type === 'eol'
-  let excl = eol ? '' : residentialExcludes()
+  const ovenOut = q.type === 'deep' && !(q.scope || []).some(b => b.items.some(i => /oven/i.test(i.text))) && !xAdds(q).some(x => /oven/i.test(x.name))
+  let excl = eol ? '' : residentialExcludes(ovenOut)
   if (q.carpet.on && q.type === 'deep') excl = excl.replace('carpet steam cleaning, ', '')
   const addons: QuoteDoc['addons'] = []
   if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)) })

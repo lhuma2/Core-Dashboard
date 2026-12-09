@@ -84,7 +84,7 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
   const stdScope = (y: Quote) => (y.type === 'eol' ? eolScope(y.eol?.garage, y.eol?.balcony) : residentialScope(y.type))
   const setAdd = (ai: number, fn: (a: EolAdd, y: Quote) => void) => set(y => { if (y.eol) fn(y.eol.adds[ai], y) })
   const setX = (xi: number, fn: (x: ResExtra) => void) => set(y => { if (y.extras?.[xi]) fn(y.extras[xi]) })
-  const addX = (name: string, items: string[]) => set(y => { y.extras = y.extras || []; if (y.extras.length < 10) y.extras.push({ name, price: '', items: (items.length ? items : ['']).map(text => ({ text })) }) })
+  const addX = (name: string, items: string[], price = '') => set(y => { y.extras = y.extras || []; if (y.extras.length < 10) y.extras.push({ name, price, items: (items.length ? items : ['']).map(text => ({ text })) }) })
   const xs = q.extras || []
   const winNote = q.windows.fromWeb ? 'Picked on the website at ' + cash2(qMoney(q.windows.webPrice)) + '. Shows on the quote.' : (q.windows.on ? 'Added by you. Shows on the quote.' : 'Not picked, so it is not on the quote. Tick it only if they asked another way.')
   const carNote = q.carpet.fromWeb ? 'Picked on the website at ' + cash2(qMoney(q.carpet.webPrice)) + '. Shows on the quote.' : (q.carpet.on ? 'Added by you. Shows on the quote.' : 'Not picked, so it is not on the quote. Tick it only if they asked another way.')
@@ -209,7 +209,7 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
         </>}
         {!nd && <>
         {!only && <div className="calcbox" role="group" aria-label="Price calculator">
-          <div className="calchead"><strong>Price calculator</strong><span>Same rates as the website</span></div>
+          <div className="calchead"><strong>Price calculator</strong><span>{q.type === 'deep' ? 'Deep clean price list' : 'Same rates as the website'}</span></div>
           <div className="calcopts">
             {eol
               ? <label className="check"><input type="checkbox" checked={!!q.calc?.unit} onChange={e => setCalc('unit', e.target.checked)} /><span>Unit or apartment</span></label>
@@ -218,7 +218,7 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
           {calc
             ? <p className="calcres"><strong>{cash2(calc.price)}</strong> incl GST{eol ? '' : ' per clean'} · {hrsText(calc.hours)} hrs{calc.charged > calc.hours ? ' (charged ' + hrsText(calc.charged) + ')' : ''}</p>
             : <p className="calcres">Pick the rooms in step 1 to see a price.</p>}
-          {calc && <p className="calcwhy">{calc.lines.join(' · ')} · {cash2(calc.rateEx)}/hr ex GST</p>}
+          {calc && <p className="calcwhy">{calc.lines.join(' · ')}{q.type === 'deep' ? '' : ' · ' + cash2(calc.rateEx) + '/hr ex GST'}</p>}
           {calc && (q.calc?.auto
             ? <p className="calcwhy">The price and hours below follow the calculator. Type your own price to override it.</p>
             : <button type="button" className="btn log calcuse" onClick={() => setCalc('auto', true)}>Use {cash2(calc.price)}</button>)}
@@ -322,7 +322,7 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
             )
           })}
           {xs.length < 10 && <div className="addsowbtns">
-            {EXTRA_PRESETS.filter(pr => !xs.some(x => (x.name || '').trim().toLowerCase() === pr.name.toLowerCase())).map(pr => <button type="button" className="linkbtn" key={pr.name} onClick={() => addX(pr.name, pr.items)}>+ {pr.name}</button>)}
+            {EXTRA_PRESETS.filter(pr => (!pr.deepOnly || q.type === 'deep') && !xs.some(x => (x.name || '').trim().toLowerCase() === pr.name.toLowerCase())).map(pr => <button type="button" className="linkbtn" key={pr.name} onClick={() => addX(pr.name, pr.items, pr.price)}>+ {pr.name}{pr.price ? ' $' + pr.price : ''}</button>)}
             <button type="button" className="linkbtn" onClick={() => addX('', [])}>+ Other add-on</button>
           </div>}
         </div>}
