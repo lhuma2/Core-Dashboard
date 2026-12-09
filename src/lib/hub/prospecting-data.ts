@@ -11,8 +11,13 @@ export function toLead(r: any): Lead {
   const emails: string[] = []
   for (const e of [main, ...used.slice().reverse()]) if (e && !emails.some(x => x.toLowerCase() === e.toLowerCase())) emails.push(e)
   const last = used[used.length - 1]
+  // The saved email goes to the contact on file; any address logged with a name keeps the last name used with it.
+  const contact = String(r.contact_name || '').trim()
+  const names: Record<string, string> = {}
+  for (const e of emails) names[e.toLowerCase()] = contact
+  for (const c of Array.isArray(r.call_log) ? r.call_log : []) if (c?.to && typeof c.name === 'string') names[String(c.to).trim().toLowerCase()] = c.name
   return {
-    emails, sendTo: (last && emails.find(x => x.toLowerCase() === last.toLowerCase())) || main,
+    emails, names, sendTo: (last && emails.find(x => x.toLowerCase() === last.toLowerCase())) || main,
     id: r.id, company: r.business_name || 'Unnamed business', name: r.contact_name || '', phone: String(r.phone || '').trim(),
     email: String(r.email || '').trim(), address: String(r.address || r.suburb || '').trim(), calls: Number(r.call_count) || 0,
     status: STATUSES.includes(r.status) ? r.status : 'new',
