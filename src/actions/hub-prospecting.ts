@@ -55,8 +55,8 @@ export async function callLead(id: string): Promise<{ ok: true } | { ok: false; 
   return { ok: true }
 }
 
-function capEmail(l: any, kind: 'walkthrough' | 'follow_up', site: string): { subject: string; html: string; text: string } {
-  const first = String(l.contact_name || '').trim().split(/\s+/)[0]
+function capEmail(name: string, kind: 'walkthrough' | 'follow_up', site: string): { subject: string; html: string; text: string } {
+  const first = name.trim().split(/\s+/)[0]
   const hi = first ? `Hi ${first},` : 'Hi,'
   const lines = kind === 'walkthrough'
     ? ['Thanks for your time on the phone today. As promised, I’ve attached Core Cleaning’s capability statement so you can see what we do before the walk-through.',
@@ -74,8 +74,9 @@ function capEmail(l: any, kind: 'walkthrough' | 'follow_up', site: string): { su
 
 /** Log → Walk-through or Follow-up. Emails the capability statement to `to` (picked or typed on the Log menu), or to
  *  their saved email when `to` is left out. The address is kept on the call log so it shows in the list next time, and
- *  becomes their saved email when they had none. `prev` is for Undo. */
-export async function logLead(id: string, kind: 'walkthrough' | 'follow_up', to?: string | null): Promise<{ ok: true; toast: string; prev: LeadStatus } | { ok: false; error: string }> {
+ *  becomes their saved email when they had none. `name` is who it's going to, for "Hi …" (left out: the contact on
+ *  file; blank: just "Hi,"); it's kept with the address. `prev` is for Undo. */
+export async function logLead(id: string, kind: 'walkthrough' | 'follow_up', to?: string | null, name?: string | null): Promise<{ ok: true; toast: string; prev: LeadStatus } | { ok: false; error: string }> {
   if (kind !== 'walkthrough' && kind !== 'follow_up') return { ok: false, error: 'Choose Walk-through or Follow-up.' }
   const typed = typeof to === 'string' ? to.trim() : ''
   if (typed && !isEmail(typed)) return { ok: false, error: `${typed.slice(0, 60)} isn’t an email address. Check it and try again.` }
@@ -85,14 +86,17 @@ export async function logLead(id: string, kind: 'walkthrough' | 'follow_up', to?
   const prev: LeadStatus = STATUSES.includes(l.status) ? l.status : 'new'
   const now = new Date().toISOString()
   const email = typed || String(l.email || '').trim()
-  const patch: any = { status: kind, has_spoken: true, call_log: [...(Array.isArray(l.call_log) ? l.call_log : []), { at: now, outcome: kind, note: null, ...(email ? { to: email } : {}) }] }
+  const contact = String(l.contact_name || '').trim()
+  const who = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, 100) : contact
+  const patch: any = { status: kind, has_spoken: true, call_log: [...(Array.isArray(l.call_log) ? l.call_log : []), { at: now, outcome: kind, note: null, ...(email ? { to: email, name: who } : {}) }] }
   if (typed && !String(l.email || '').trim()) patch.email = typed
+  if (email && who && !contact) patch.contact_name = who
   let toast = `Logged ${label}. No email on file, so nothing was sent.`
   if (email) {
     if (!process.env.RESEND_API_KEY) toast = `Logged ${label}. This is the test site, so the capability statement wasn’t emailed to ${email}.`
     else {
       const pdf = await capabilityStatement()
-      const m = capEmail(l, kind, siteUrl())
+      const m = capEmail(who, kind, siteUrl())
       const r = await sendEmail(email, m.subject, m.html, pdf ? [{ filename: 'Core Cleaning Capability Statement.pdf', content: pdf }] : undefined)
       if (!r.success) return { ok: false, error: 'The email didn’t send, so nothing was logged. Check your connection and try again.' }
       patch.comms = [...(Array.isArray(l.comms) ? l.comms : []), { kind: 'email', at: now, to: email, subject: m.subject, body: m.text }]

@@ -848,6 +848,8 @@
 .hub .sendto label{font-size:13px;font-weight:600;color:#3d4b45}
 .hub .sendto select,.hub .sendto input{font:inherit;font-size:16px;min-height:44px;border:1px solid #c7d4ce;border-radius:10px;padding:0 12px;background:#fff;color:#13201a;flex:1 1 240px;max-width:380px;min-width:0;box-sizing:border-box}
 .hub .sendto select{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#5d6b65 50%),linear-gradient(135deg,#5d6b65 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px;text-overflow:ellipsis}
+.hub .sendto input.nm{flex:1 1 160px;max-width:220px}
+.hub .sendto .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .hub .sendto select:focus-visible,.hub .sendto input:focus-visible{outline:2px solid #149e76;outline-offset:0}
 @container (max-width:700px){
 .hub .prosbar{flex-wrap:wrap}
@@ -867,6 +869,7 @@
 .hub .sendto label{font-size:12px;flex-basis:100%}
 .hub .sendto select,.hub .sendto input{min-height:38px;border-radius:8px;padding:0 10px;font-size:14px;flex-basis:100%;max-width:none}
 .hub .sendto select{padding-right:30px}
+.hub .sendto input.nm{max-width:none}
 .hub .capline{font-size:12px}
 }
 

@@ -18,6 +18,7 @@ export function ProspectList({ leads, initial }: { leads: Lead[]; initial: LeadF
   const [confirm, setConfirm] = useState<string | null>(null)
   const [to, setTo] = useState('') // the Log menu's Send to: one of their addresses, or NEW to type one
   const [typed, setTyped] = useState('')
+  const [nm, setNm] = useState('') // their name for the email's "Hi …"
   const [busy, setBusy] = useState<string | null>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => Promise<void> } | null>(null)
   const [extra, setExtra] = useState<Record<string, number>>({}) // calls counted on this screen, until the refresh lands
@@ -35,7 +36,11 @@ export function ProspectList({ leads, initial }: { leads: Lead[]; initial: LeadF
     } catch { setToast({ text: NO_DB }) } finally { setBusy(null) }
   }
   const pick = (id: LeadF) => { setF(id); setMenu(null); setConfirm(null) }
-  const openMenu = (l: Lead) => { setMenu(l.id); setConfirm(null); setTo(l.sendTo || (l.emails.length ? l.emails[0] : NEW)); setTyped('') }
+  const nameFor = (l: Lead, e: string) => (e === NEW ? (l.emails.length ? '' : l.name) : l.names[e.toLowerCase()] ?? l.name)
+  const openMenu = (l: Lead) => {
+    const t = l.sendTo || (l.emails.length ? l.emails[0] : NEW)
+    setMenu(l.id); setConfirm(null); setTo(t); setTyped(''); setNm(nameFor(l, t))
+  }
   /** The address to send to, '' for no email, or null when what was typed isn't an email yet. */
   const recipient = (): string | null => {
     if (to !== NEW) return to
@@ -94,7 +99,7 @@ export function ProspectList({ leads, initial }: { leads: Lead[]; initial: LeadF
                   <div className="sendto">
                     <label htmlFor={'to-' + l.id}>Send to</label>
                     {l.emails.length > 0 && (
-                      <select id={'to-' + l.id} value={to} onChange={e => { setTo(e.target.value); setTyped('') }}>
+                      <select id={'to-' + l.id} value={to} onChange={e => { setTo(e.target.value); setTyped(''); setNm(nameFor(l, e.target.value)) }}>
                         {l.emails.map(e => <option key={e} value={e}>{e}</option>)}
                         <option value={NEW}>Another email…</option>
                       </select>
@@ -104,13 +109,16 @@ export function ProspectList({ leads, initial }: { leads: Lead[]; initial: LeadF
                         placeholder={l.emails.length ? 'Type their email' : 'Their email (leave blank to send nothing)'} value={typed} maxLength={200}
                         autoFocus={l.emails.length > 0} onChange={e => setTyped(e.target.value)} />
                     )}
+                    <label className="sr" htmlFor={'nm-' + l.id}>Their name</label>
+                    <input id={'nm-' + l.id} className="nm" type="text" autoComplete="off" autoCorrect="off" spellCheck={false} autoCapitalize="words" maxLength={100}
+                      placeholder="Their name" value={nm} onChange={e => setNm(e.target.value)} />
                   </div>
                   {(['walkthrough', 'follow_up'] as const).map(k => (
                     <button key={k} type="button" className="opt" disabled={busy === l.id} onClick={() => {
                       const dest = recipient()
                       if (dest === null) { setToast({ text: 'That isn’t an email address. Check it and try again.' }); return }
                       if (to === NEW && !dest && l.emails.length) { setToast({ text: 'Type their email, or pick one from the list.' }); return }
-                      run(l.id, () => logLead(l.id, k, dest || null), r => {
+                      run(l.id, () => logLead(l.id, k, dest || null, nm), r => {
                       setMenu(null)
                       const prev = (r as any).prev
                       setToast({ text: (r as any).toast, undo: async () => { const u = await undoLeadLog(l.id, prev); if (!u.ok) setToast({ text: u.error }); else { setToast(null); refresh() } } })
@@ -118,7 +126,7 @@ export function ProspectList({ leads, initial }: { leads: Lead[]; initial: LeadF
                     }}>{k === 'walkthrough' ? 'Walk-through' : 'Follow-up'}</button>
                   ))}
                   <button type="button" className="opt danger" onClick={() => { setMenu(null); setConfirm(l.id) }}>Delete lead</button>
-                  <p className="optnote">{(() => { const d = recipient(); return d ? `Walk-through and Follow-up email your capability statement to ${d}.` : d === '' ? 'No email, so logging will not send anything.' : 'Finish typing their email, then pick Walk-through or Follow-up.' })()}</p>
+                  <p className="optnote">{(() => { const d = recipient(); const first = nm.trim().split(/\s+/)[0]; return d ? `Walk-through and Follow-up email your capability statement to ${d}, starting “Hi${first ? ' ' + first : ''},”.` : d === '' ? 'No email, so logging will not send anything.' : 'Finish typing their email, then pick Walk-through or Follow-up.' })()}</p>
                 </div>
               )}
               {confirm === l.id && (

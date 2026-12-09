@@ -8,6 +8,8 @@ export interface Lead {
   emails: string[]
   /** The address the next follow-up goes to by default: the last one used, else the saved email. */
   sendTo: string
+  /** Who each address belongs to (lower-case email → name), for the email's "Hi …". */
+  names: Record<string, string>
 }
 export type LeadF = 'all' | 'new' | 'follow_up' | 'walkthrough'
 export const LEAD_CHIPS: [LeadF, string][] = [['all', 'All'], ['new', 'To call'], ['follow_up', 'Follow-up'], ['walkthrough', 'Walk-through']]
