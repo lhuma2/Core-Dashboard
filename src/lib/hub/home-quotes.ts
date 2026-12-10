@@ -23,6 +23,7 @@ export interface WebReq {
   receivedAt?: string; service?: string; message?: string; name?: string; phone?: string; email?: string; region?: string
   propertyType?: string; beds?: string; baths?: string; living?: string; frequency?: string; pets?: string; start?: string; hours?: string
   priceEx?: string; gst?: string; priceInc?: string; internalWindows?: string; windowsAddon?: string; carpetSteam?: string; carpetAddon?: string; totalWithAddons?: string
+  ovenClean?: string; ovenAddon?: string
   // End of Lease form rows
   address?: string; kitchens?: string; garage?: string; balcony?: string; extras?: string; moveOut?: string; prices?: Record<string, string>; estimatedTotal?: string
 }
@@ -170,6 +171,7 @@ export function webReqFrom(r: QuoteRequest): WebReq {
     priceEx: get(/^price \(ex gst\)$/), gst: get(/^gst$/), priceInc: get(/^price \(inc gst\)$/),
     internalWindows: get(/^internal windows\??$/), windowsAddon: get(/^internal windows add-?on/),
     carpetSteam: get(/^carpet steam clean(ing)?\??$/), carpetAddon: get(/^carpet steam clean(ing)? add-?on/),
+    ovenClean: get(/^oven clean(ing)?\??$/), ovenAddon: get(/^oven clean(ing)? add-?on/),
     totalWithAddons: get(/total with add-?ons/),
   }
   const addWin = rows.find(x => /^add-?on:?\s*internal windows/.test(x.l))
@@ -186,10 +188,12 @@ export function quoteFromRequest(w: WebReq, ref: string, today: string): Quote {
   const f = String(w.frequency || '').toLowerCase()
   const every: QEvery = /one|once|deep/.test(f) ? 'oneoff' : (/fortnight/.test(f) ? 'fortnightly' : (/month/.test(f) ? 'monthly' : 'weekly'))
   const type: QType = every === 'oneoff' ? 'deep' : 'general'
-  const yes = (v: unknown) => /^\s*y/i.test(String(v || ''))
+  const yes = (v: unknown) => /^\s*y/i.test(String(v || '')) || +String(v || '').replace(/[^0-9]/g, '') > 0
   const win = yes(w.internalWindows) ? /\$\s*([0-9.,]+)/.exec(w.windowsAddon || '') : null
   const car = type === 'deep' && yes(w.carpetSteam) ? /\$\s*([0-9.,]+)/.exec(w.carpetAddon || '') : null
-  if (win) win[1] = win[1].replace(/,/g, ''); if (car) car[1] = car[1].replace(/,/g, '')
+  const ov = type === 'deep' && yes(w.ovenClean) ? /\$\s*([0-9.,]+)/.exec(w.ovenAddon || '') : null
+  if (win) win[1] = win[1].replace(/,/g, ''); if (car) car[1] = car[1].replace(/,/g, ''); if (ov) ov[1] = ov[1].replace(/,/g, '')
+  const ovenPreset = EXTRA_PRESETS.find(x => x.name === 'Oven clean')!
   const carRooms = car ? /(\d+)\s*room/i.exec(w.carpetAddon || '') : null, carHalls = car ? /(\d+)\s*hall/i.exec(w.carpetAddon || '') : null
   const notes: string[] = []
   if (w.pets) notes.push('Pets in the home: ' + w.pets)
@@ -205,6 +209,7 @@ export function quoteFromRequest(w: WebReq, ref: string, today: string): Quote {
     scope: residentialScope(type),
     windows: { on: !!win, price: win ? cashS(win[1]) : '', detail: 'Internal windows', items: tasks(SPEC['Internal windows']), fromWeb: !!win, webPrice: win ? cashS(win[1]) : '', freq: 'monthly' },
     carpet: { on: !!car, items: tasks(SPEC['Carpet steam clean']), price: car ? cashS(car[1]) : '', rooms: carRooms ? String(Math.min(+carRooms[1], 8)) : '0', halls: carHalls ? String(Math.min(+carHalls[1], 8)) : '0', fromWeb: !!car, webPrice: car ? cashS(car[1]) : '' },
+    ...(ov ? { extras: [{ name: ovenPreset.name, price: cashS(ov[1]), items: tasks(ovenPreset.items) }] } : {}),
   }
 }
 
@@ -349,7 +354,7 @@ export function webRows(q: Quote): { k: string; v: string }[] {
     ['Received', dShort(r.receivedAt || q.created)], ['Service', r.service || 'Residential Cleaning'], ['Property', r.propertyType], ['Bedrooms', r.beds], ['Bathrooms', r.baths],
     ['Living areas', r.living], ['How often', r.frequency], ['Pets', r.pets], ['Preferred start', r.start ? dShort(r.start) : ''], ['Region', r.region], ['Estimated hours', r.hours],
     ['Website price', r.priceInc ? r.priceInc + ' incl GST (' + r.priceEx + ' ex GST)' : ''], ['Message', r.message],
-    ['Add-ons picked', [/^\s*y/i.test(r.internalWindows || '') ? 'Internal windows ' + r.windowsAddon : '', /^\s*y/i.test(r.carpetSteam || '') ? 'Carpet steam cleaning ' + r.carpetAddon : ''].filter(Boolean).join('; ') || 'None'],
+    ['Add-ons picked', [/^\s*y/i.test(r.internalWindows || '') ? 'Internal windows ' + r.windowsAddon : '', r.carpetAddon ? 'Carpet steam cleaning ' + r.carpetAddon : '', r.ovenAddon ? 'Oven clean ' + r.ovenAddon : ''].filter(Boolean).join('; ') || 'None'],
     ['Total with add-ons', r.totalWithAddons ? r.totalWithAddons + ' incl GST' : ''],
   ]
   return rows.filter(x => x[1]).map(x => ({ k: x[0], v: x[1]! }))
