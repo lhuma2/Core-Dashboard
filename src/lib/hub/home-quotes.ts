@@ -6,6 +6,7 @@
 import type { QuoteRequest } from '@/lib/documents/quote-request'
 import { brisbaneToday } from './figures'
 import { ndisRateFor, NDIS_ITEM, NDIS_ITEM_NAME } from './ndis'
+import { RES_OVEN_PRICE } from './price-calc'
 
 /** The Brisbane calendar day of a timestamp (the website sends UTC times). */
 function brisbaneDay(ts?: string): string | undefined { if (!ts) return undefined; const d = new Date(ts); return isNaN(+d) ? ts.slice(0, 10) : brisbaneToday(d) }
@@ -22,6 +23,7 @@ export interface WebReq {
   receivedAt?: string; service?: string; message?: string; name?: string; phone?: string; email?: string; region?: string
   propertyType?: string; beds?: string; baths?: string; living?: string; frequency?: string; pets?: string; start?: string; hours?: string
   priceEx?: string; gst?: string; priceInc?: string; internalWindows?: string; windowsAddon?: string; carpetSteam?: string; carpetAddon?: string; totalWithAddons?: string
+  ovenClean?: string; ovenAddon?: string
   // End of Lease form rows
   address?: string; kitchens?: string; garage?: string; balcony?: string; extras?: string; moveOut?: string; prices?: Record<string, string>; estimatedTotal?: string
 }
@@ -80,7 +82,8 @@ export function xAdds(q: { type?: QType; every?: QEvery; extras?: ResExtra[] }):
 export function xLines(x: ResExtra): string[] { return (x.items || []).map(i => (i.text || '').trim()).filter(Boolean) }
 export function xTotal(q: { type?: QType; every?: QEvery; extras?: ResExtra[] }): number { return xAdds(q).reduce((t, x) => t + qMoney(x.price), 0) }
 /** Ready-made lists for your own add-ons. Pick one, then change anything. */
-export const EXTRA_PRESETS: { name: string; items: string[] }[] = [
+export const EXTRA_PRESETS: { name: string; items: string[]; price?: string; deepOnly?: boolean }[] = [
+  { name: 'Oven clean', price: String(RES_OVEN_PRICE), deepOnly: true, items: ['Inside of the oven degreased, including racks and trays', 'Oven door glass cleaned inside and out', 'Door seals and outside of the oven wiped'] },
   { name: 'Fridge interior', items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
   { name: 'Garage sweep out and dust out', items: ['Garage floor swept out', 'Cobwebs and dust removed from walls, shelving and surfaces', 'Light switches and power points wiped'] },
 ]
@@ -95,7 +98,7 @@ const tasks = (l: string[]): Task[] => l.map(text => ({ text }))
 
 export function residentialScope(type: QType): Box[] {
   const deep = [
-    { heading: 'Full kitchen', items: ['Oven, cooktop & range hood deep cleaned', 'Microwave, inside & out', 'Cupboards & drawers, inside & out', 'Benchtops & splashback degreased', 'Sink & tapware descaled'] },
+    { heading: 'Full kitchen', items: ['Cooktop, range hood & appliance fronts deep cleaned', 'Microwave, inside & out', 'Cupboards & drawers, inside & out', 'Benchtops & splashback degreased', 'Sink & tapware descaled'] },
     { heading: 'Bathrooms & ensuites', items: ['Wall & floor tiles scrubbed, grout detailed', 'Shower, screen & bathtub descaled', 'Toilet cleaned & sanitised', 'Vanity, cabinets, mirrors & fixtures', 'Exhaust fans & air vents dusted'] },
     { heading: 'Bedrooms & living areas', items: ['Wardrobes & built-ins, inside & out', 'Table tops wiped down', 'Mirrors, shelving & surfaces', 'Light fittings & ceiling fans dusted'] },
     { heading: 'Fixtures', items: ['Skirting boards wiped', 'Light switches & power points', 'Cobwebs removed throughout'] },
@@ -128,8 +131,9 @@ export function residentialTermsGlance(type: QType, every?: QEvery): string[] {
 /** Residential (deep and regular) quotes: the additional-charges line, as on End of Lease quotes. Added 19 Nov 2026. */
 export const RES_CHARGES = 'Excessive or extra-heavy mould, heavy grease or baked-on build-up, shower glass calcification or mineral deposits, and heavily soiled areas may incur an additional charge. Any variation will be confirmed with you before further work proceeds.'
 
-export function residentialExcludes(): string {
-  return 'Excludes carpet steam cleaning, pest control, rubbish removal, and any item outside the scope listed above. Table tops with excessive belongings are left untouched to avoid loss of items.'
+/** ovenOut: a deep clean whose scope and add-ons don't cover the oven (since 9 Dec 2026 the oven is an add-on). */
+export function residentialExcludes(ovenOut = false): string {
+  return 'Excludes carpet steam cleaning, ' + (ovenOut ? 'inside the oven (available as an add-on), ' : '') + 'pest control, rubbish removal, and any item outside the scope listed above. Table tops with excessive belongings are left untouched to avoid loss of items.'
 }
 
 // ── website request → quote ───────────────────────────────────
@@ -167,6 +171,7 @@ export function webReqFrom(r: QuoteRequest): WebReq {
     priceEx: get(/^price \(ex gst\)$/), gst: get(/^gst$/), priceInc: get(/^price \(inc gst\)$/),
     internalWindows: get(/^internal windows\??$/), windowsAddon: get(/^internal windows add-?on/),
     carpetSteam: get(/^carpet steam clean(ing)?\??$/), carpetAddon: get(/^carpet steam clean(ing)? add-?on/),
+    ovenClean: get(/^oven clean(ing)?\??$/), ovenAddon: get(/^oven clean(ing)? add-?on/),
     totalWithAddons: get(/total with add-?ons/),
   }
   const addWin = rows.find(x => /^add-?on:?\s*internal windows/.test(x.l))
@@ -183,10 +188,12 @@ export function quoteFromRequest(w: WebReq, ref: string, today: string): Quote {
   const f = String(w.frequency || '').toLowerCase()
   const every: QEvery = /one|once|deep/.test(f) ? 'oneoff' : (/fortnight/.test(f) ? 'fortnightly' : (/month/.test(f) ? 'monthly' : 'weekly'))
   const type: QType = every === 'oneoff' ? 'deep' : 'general'
-  const yes = (v: unknown) => /^\s*y/i.test(String(v || ''))
+  const yes = (v: unknown) => /^\s*y/i.test(String(v || '')) || +String(v || '').replace(/[^0-9]/g, '') > 0
   const win = yes(w.internalWindows) ? /\$\s*([0-9.,]+)/.exec(w.windowsAddon || '') : null
   const car = type === 'deep' && yes(w.carpetSteam) ? /\$\s*([0-9.,]+)/.exec(w.carpetAddon || '') : null
-  if (win) win[1] = win[1].replace(/,/g, ''); if (car) car[1] = car[1].replace(/,/g, '')
+  const ov = type === 'deep' && yes(w.ovenClean) ? /\$\s*([0-9.,]+)/.exec(w.ovenAddon || '') : null
+  if (win) win[1] = win[1].replace(/,/g, ''); if (car) car[1] = car[1].replace(/,/g, ''); if (ov) ov[1] = ov[1].replace(/,/g, '')
+  const ovenPreset = EXTRA_PRESETS.find(x => x.name === 'Oven clean')!
   const carRooms = car ? /(\d+)\s*room/i.exec(w.carpetAddon || '') : null, carHalls = car ? /(\d+)\s*hall/i.exec(w.carpetAddon || '') : null
   const notes: string[] = []
   if (w.pets) notes.push('Pets in the home: ' + w.pets)
@@ -202,6 +209,7 @@ export function quoteFromRequest(w: WebReq, ref: string, today: string): Quote {
     scope: residentialScope(type),
     windows: { on: !!win, price: win ? cashS(win[1]) : '', detail: 'Internal windows', items: tasks(SPEC['Internal windows']), fromWeb: !!win, webPrice: win ? cashS(win[1]) : '', freq: 'monthly' },
     carpet: { on: !!car, items: tasks(SPEC['Carpet steam clean']), price: car ? cashS(car[1]) : '', rooms: carRooms ? String(Math.min(+carRooms[1], 8)) : '0', halls: carHalls ? String(Math.min(+carHalls[1], 8)) : '0', fromWeb: !!car, webPrice: car ? cashS(car[1]) : '' },
+    ...(ov ? { extras: [{ name: ovenPreset.name, price: cashS(ov[1]), items: tasks(ovenPreset.items) }] } : {}),
   }
 }
 
@@ -346,7 +354,7 @@ export function webRows(q: Quote): { k: string; v: string }[] {
     ['Received', dShort(r.receivedAt || q.created)], ['Service', r.service || 'Residential Cleaning'], ['Property', r.propertyType], ['Bedrooms', r.beds], ['Bathrooms', r.baths],
     ['Living areas', r.living], ['How often', r.frequency], ['Pets', r.pets], ['Preferred start', r.start ? dShort(r.start) : ''], ['Region', r.region], ['Estimated hours', r.hours],
     ['Website price', r.priceInc ? r.priceInc + ' incl GST (' + r.priceEx + ' ex GST)' : ''], ['Message', r.message],
-    ['Add-ons picked', [/^\s*y/i.test(r.internalWindows || '') ? 'Internal windows ' + r.windowsAddon : '', /^\s*y/i.test(r.carpetSteam || '') ? 'Carpet steam cleaning ' + r.carpetAddon : ''].filter(Boolean).join('; ') || 'None'],
+    ['Add-ons picked', [/^\s*y/i.test(r.internalWindows || '') ? 'Internal windows ' + r.windowsAddon : '', r.carpetAddon ? 'Carpet steam cleaning ' + r.carpetAddon : '', r.ovenAddon ? 'Oven clean ' + r.ovenAddon : ''].filter(Boolean).join('; ') || 'None'],
     ['Total with add-ons', r.totalWithAddons ? r.totalWithAddons + ' incl GST' : ''],
   ]
   return rows.filter(x => x[1]).map(x => ({ k: x[0], v: x[1]! }))
@@ -401,7 +409,8 @@ function quoteDocOnly(d: QuoteDoc, q: Quote): QuoteDoc {
 function quoteDocBase(q: Quote, today: string): QuoteDoc {
   const price = qMoney(q.price)
   const eol = q.type === 'eol'
-  let excl = eol ? '' : residentialExcludes()
+  const ovenOut = q.type === 'deep' && !(q.scope || []).some(b => b.items.some(i => /oven/i.test(i.text))) && !xAdds(q).some(x => /oven/i.test(x.name))
+  let excl = eol ? '' : residentialExcludes(ovenOut)
   if (q.carpet.on && q.type === 'deep') excl = excl.replace('carpet steam cleaning, ', '')
   const addons: QuoteDoc['addons'] = []
   if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)) })
