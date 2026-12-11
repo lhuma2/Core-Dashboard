@@ -38,7 +38,7 @@ const quoteSchema = z.object({
     adds: z.array(z.object({ k: z.enum(['carpet', 'blinds', 'walls', 'furnished', 'mattress', 'sofa', 'fridge']), on: z.boolean(), qty: s(3), price: s(20), fromWeb: z.boolean(), webPrice: s(20), items: z.array(task).max(30) })).max(10),
     only: z.boolean().optional(),
   }).optional(),
-  extras: z.array(z.object({ name: s(120), price: s(20), items: z.array(task).max(30) })).max(10).optional(),
+  extras: z.array(z.object({ name: s(120), price: s(20), items: z.array(task).max(30), hrs: s(8).optional() })).max(10).optional(),
   calc: z.object({ auto: z.boolean(), pets: z.boolean().optional(), unit: z.boolean().optional() }).optional(),
   forHome: z.string().uuid().optional(),
   ndis: z.object({ managed: s(10), cleaners: z.number().int().min(1).max(3) }).optional(),
