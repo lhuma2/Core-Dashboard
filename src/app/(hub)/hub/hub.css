@@ -299,6 +299,7 @@
 .hub .paddon .pamt b{font-size:28px;color:#2b3040}
 .hub .paddlead{margin-top:14px}
 .hub .paddul{margin:6px 0 0;padding:0 0 0 20px;color:#4a5060;font-size:13px}
+.hub .paddnote{margin:6px 0 0;color:#6b7280;font-size:12px;font-style:italic;line-height:1.45}
 .hub .ptotal{margin-top:12px;padding:12px 24px;border-top:2px solid #2b3040;font-size:15px;font-weight:700;color:#2b3040;text-align:left}
 .hub .pamtrow{display:flex;align-items:baseline;gap:4px}
 .hub .pamt .per{font-size:13px}

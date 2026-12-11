@@ -8,7 +8,7 @@ import { Back } from './icons'
 import { saveQuote } from '@/actions/hub-quotes'
 import { setFlash } from '@/lib/hub/flash'
 import { useDiv } from '@/lib/hub/use-div'
-import { eolFurnishedPrice, hrsText, quoteCalc, resWindowsPrice, RES_CARPET_ROOM } from '@/lib/hub/price-calc'
+import { eolBlindsPrice, eolFurnishedPrice, hrsText, quoteCalc, resWindowsPrice, RES_CARPET_ROOM } from '@/lib/hub/price-calc'
 import { EXTRA_HOURLY_PRICE, jobTotal } from '@/lib/hub/job-total'
 import {
   EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, quoteTermsV, standardAddItems, webRows, EXTRA_PRESETS,
@@ -42,6 +42,12 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
     if (prev && y.type !== 'eol' && y.windows.on && !y.windows.fromWeb && +prev.beds !== +y.beds) {
       const was = qMoney(prev.windows.price)
       if (!was || was === resWindowsPrice(+prev.beds || 0)) y.windows.price = String(resWindowsPrice(+y.beds || 0))
+    }
+    // End of lease blinds follow the bedrooms the same way.
+    const bl = y.eol?.adds.find(a => a.k === 'blinds' && a.on && !a.fromWeb)
+    if (prev && bl && +prev.beds !== +y.beds) {
+      const was = qMoney(prev.eol?.adds.find(a => a.k === 'blinds')?.price)
+      if (!was || was === eolBlindsPrice(+prev.beds || 0)) bl.price = String(eolBlindsPrice(+y.beds || 0))
     }
     if (!y.calc?.auto) return
     const c = quoteCalc(y)
@@ -251,11 +257,11 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
             if (only && d.pct) return null
             return (
               <div className="extracard" key={a.k} data-testid={'eoladd-' + a.k}>
-                <label className="check"><input type="checkbox" checked={a.on} onChange={e => { const v = e.target.checked; setAdd(ai, (x, y) => { x.on = v; if (v && !qMoney(x.price)) x.price = eolAutoPrice(x, y.price) }) }} /><span><strong>{d.label}</strong> add-on</span></label>
+                <label className="check"><input type="checkbox" checked={a.on} onChange={e => { const v = e.target.checked; setAdd(ai, (x, y) => { x.on = v; if (v && !qMoney(x.price)) x.price = eolAutoPrice(x, y.price, y.beds) }) }} /><span><strong>{d.label}</strong> add-on</span></label>
                 <p className="fhint">{eolAddNote(a)}</p>
                 {a.on && <>
                   <div className="ncgrid">
-                    {d.unit && <label className="fld q"><span>How many {d.unit}s</span><select value={a.qty || '1'} onChange={e => { const v = e.target.value; setAdd(ai, (x, y) => { x.qty = v; x.price = eolAutoPrice(x, y.price) }) }}>{Array.from({ length: d.max || 1 }, (_, i) => String(i + 1)).map(n => <option key={n} value={n}>{n}</option>)}</select></label>}
+                    {d.unit && <label className="fld q"><span>How many {d.unit}s</span><select value={a.qty || '1'} onChange={e => { const v = e.target.value; setAdd(ai, (x, y) => { x.qty = v; x.price = eolAutoPrice(x, y.price, y.beds) }) }}>{Array.from({ length: d.max || 1 }, (_, i) => String(i + 1)).map(n => <option key={n} value={n}>{n}</option>)}</select></label>}
                     <label className="fld half"><span>Price ($, incl GST)</span><input type="text" inputMode="decimal" autoComplete="off" value={a.price} onChange={e => { const v = e.target.value; setAdd(ai, x => { x.price = v }) }} /></label>
                   </div>
                   <p className="fhint">{eolRateNote(a)}</p>

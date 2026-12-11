@@ -72,6 +72,7 @@ export function QuoteDocument({ d }: { d: QuoteDoc }) {
               <div className="pkick g">Add-on: {a.name}</div>
               {a.desc && <div>{a.desc}</div>}
               <ul className="paddul">{a.items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+              {a.note && <p className="paddnote">{a.note}</p>}
             </div>
             <div className="pamt"><b>{a.price}</b><span className="gst">Incl. GST</span></div>
           </div>

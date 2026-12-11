@@ -1,7 +1,7 @@
 // The running total for a quote in the editor, for pricing a job on the phone: everything ticked so far, what the
 // client pays, and (internal only) what the cleaner is paid and what's left. Never shown on the quote.
 import { cash2, eAddsOn, eOnly, EOL_ADDK, eUnits, qMoney, Q_WINF, xAdds, type Quote, type ResExtra } from './home-quotes'
-import { RES_DEEP_PAY, resWindowsHours } from './price-calc'
+import { eolBlindsHours, RES_DEEP_PAY, resWindowsHours } from './price-calc'
 
 const hoursOf = (v: string) => { const n = parseFloat(String(v || '')); return isFinite(n) && n > 0 ? n : 0 }
 
@@ -75,9 +75,10 @@ export function cleanerCost(q: Quote): CleanerCost | null {
       const p = a.k === 'carpet' ? (n > 0 ? n * CARPET_PAY_ROOM : null)
         : a.k === 'walls' ? (n > 0 ? n * EOL_WALL_HRS * EOL_PAY : null)
         : a.k === 'fridge' ? FLAT_ADDON_PAY
+        : a.k === 'blinds' ? eolBlindsHours(+q.beds || 0) * EOL_PAY
         : a.k === 'furnished' ? (!only && hrs > 0 ? hrs * EOL_FURNISHED_SHARE * EOL_PAY : null)
         : null
-      count(label + (a.k === 'carpet' || a.k === 'walls' ? ' ' + eUnits(a) : ''), qMoney(a.price), p)
+      count(label + (a.k === 'carpet' || a.k === 'walls' ? ' ' + eUnits(a) : a.k === 'blinds' ? ' ' + hrsOut(eolBlindsHours(+q.beds || 0)) + ' hrs' : ''), qMoney(a.price), p)
     }
   } else {
     const clean = qMoney(q.price), rate = q.type === 'deep' ? RES_DEEP_PAY : RES_REG_PAY
