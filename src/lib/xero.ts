@@ -1,7 +1,8 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 
-const XERO_API_BASE = 'https://api.xero.com/api.xro/2.0'
-const XERO_TOKEN_URL = 'https://identity.xero.com/connect/token'
+// XERO_API_ORIGIN / XERO_IDENTITY_ORIGIN are only set for local tests (a stand-in Xero); production uses Xero itself.
+const XERO_API_BASE = (process.env.XERO_API_ORIGIN || 'https://api.xero.com') + '/api.xro/2.0'
+const XERO_TOKEN_URL = (process.env.XERO_IDENTITY_ORIGIN || 'https://identity.xero.com') + '/connect/token'
 const TOKEN_REFRESH_BUFFER_SECONDS = 300 // 5 minutes
 
 // ─── Types ────────────────────────────────────────────────────────────────────

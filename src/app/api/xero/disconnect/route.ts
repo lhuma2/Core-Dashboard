@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
+import { requireAdmin } from '@/lib/require-admin'
+
 export const dynamic = 'force-dynamic'
 
 export async function POST(request: NextRequest) {
+  if (await requireAdmin()) return NextResponse.json({ error: 'Not allowed.' }, { status: 401 })
   const supabase = createAdminClient()
 
   // Delete all xero token rows (singleton table)

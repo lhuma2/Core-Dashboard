@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getXeroTokens, getApprovedPL, getXeroAllTransactions, getXeroBankSummary } from '@/lib/xero'
 
+import { requireAdmin } from '@/lib/require-admin'
+
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
+  if (await requireAdmin()) return NextResponse.json({ error: 'Not allowed.' }, { status: 401 })
   const tokens = await getXeroTokens()
   if (!tokens) {
     return NextResponse.json({ error: 'xero_not_connected' }, { status: 401 })

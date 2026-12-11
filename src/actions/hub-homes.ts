@@ -9,6 +9,7 @@ import { isoAdd, isoDow, longDate, onCadence, CAL_DOW } from '@/lib/hub/timetabl
 import { homeOf, homeNext, schedText, rState, HOME_COLS, cash, dLong, dShort, t12, type Home } from '@/lib/hub/homes'
 import { EMAIL_RE } from '@/lib/hub/home-quotes'
 import { asDiv } from '@/lib/hub/div'
+import { invoiceFinished } from '@/lib/hub/xero-invoices'
 import { ndisCheck, ndisHoursCheck, ndisOf, ndisRateFor, visitPrice, type Ndis } from '@/lib/hub/ndis'
 
 type Done = { ok: true; id: string; toast: string } | { ok: false; error: string }
@@ -123,7 +124,8 @@ export async function markHomeDone(id: string): Promise<Done> {
   if ((h.first_clean || '') > brisbaneToday()) return { ok: false, error: 'You can mark it done on the day.' }
   const e = await write(db, h, { done: true }, 'Marked done')
   if (e) return { ok: false, error: e }
-  return { ok: true, id, toast: `${h.name}’s clean is marked done.` }
+  const inv = h.first_clean ? await invoiceFinished({ homeId: h.id, iso: h.first_clean }) : false
+  return { ok: true, id, toast: `${h.name}’s clean is marked done.` + (inv ? ' A draft invoice is going into Xero.' : '') }
 }
 
 export async function cancelHomeClean(id: string, note: string): Promise<Done> {
