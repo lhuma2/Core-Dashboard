@@ -158,11 +158,11 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
         : nd ? <div className="fld"><span>Type of clean</span><div className="freqread">NDIS deep clean, one-off</div></div>
         : <div className="stypes" role="radiogroup" aria-label="Type of clean">
           <button type="button" role="radio" className={q.type === 'deep' ? 'stype on' : 'stype'} aria-checked={q.type === 'deep'}
-            onClick={() => { if (q.type !== 'deep') set(y => { y.type = 'deep'; y.scope = residentialScope('deep'); if (y.every !== 'oneoff') y.every = 'oneoff' }) }}>
+            onClick={() => { if (q.type !== 'deep') set(y => { y.type = 'deep'; y.scope = residentialScope('deep'); if (y.heading === 'Your regular home clean quote') y.heading = 'Your deep clean quote'; if (y.every !== 'oneoff') y.every = 'oneoff' }) }}>
             <span className="sttext"><strong>Deep-Clean</strong><span>One-off, top to bottom</span></span>
           </button>
           <button type="button" role="radio" className={q.type === 'general' ? 'stype on' : 'stype'} aria-checked={q.type === 'general'}
-            onClick={() => { if (q.type !== 'general') set(y => { y.type = 'general'; y.scope = residentialScope('general'); if (y.every === 'oneoff') y.every = 'fortnightly'; y.carpet.on = false }) }}>
+            onClick={() => { if (q.type !== 'general') set(y => { y.type = 'general'; y.scope = residentialScope('general'); if (y.heading === 'Your deep clean quote') y.heading = 'Your regular home clean quote'; if (y.every === 'oneoff') y.every = 'fortnightly'; y.carpet.on = false }) }}>
             <span className="sttext"><strong>General Maintenance</strong><span>Standard clean, regular or one-off</span></span>
           </button>
         </div>}
