@@ -120,6 +120,15 @@ export function eolCalc(q: Pick<Quote, 'beds' | 'baths' | 'living' | 'eol'>, uni
   return { hours, charged: hours, rateEx: EOL_RATE_EX, price: Math.floor((hours * EOL_RATE_EX * 1.1) / 5) * 5, lines }
 }
 
+/**
+ * Furnished property on an end of lease clean, incl GST, the way the website prices it: +25% of the clean before GST,
+ * folded into the clean, then rounded down to $5 together. So it's that rounded total less the clean's own price.
+ */
+export function eolFurnishedPrice(hours: number, cleanPrice: number): number {
+  const both = Math.floor((hours * EOL_RATE_EX * 1.25 * 1.1 + 1e-9) / 5) * 5
+  return Math.max(0, Math.round((both - cleanPrice) * 100) / 100)
+}
+
 /** The calculator for this quote. Null for an add-ons only quote, or a home with no rooms picked. */
 export function quoteCalc(q: Quote): Calc | null {
   if (q.type === 'eol') {

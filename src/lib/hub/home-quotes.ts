@@ -84,7 +84,7 @@ export function xTotal(q: { type?: QType; every?: QEvery; extras?: ResExtra[] })
 /** Ready-made lists for your own add-ons. Pick one, then change anything. */
 export const EXTRA_PRESETS: { name: string; items: string[]; price?: string; deepOnly?: boolean }[] = [
   { name: 'Oven clean', price: String(RES_OVEN_PRICE), deepOnly: true, items: ['Inside of the oven degreased, including racks and trays', 'Oven door glass cleaned inside and out', 'Door seals and outside of the oven wiped'] },
-  { name: 'Fridge interior', items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
+  { name: 'Fridge interior', price: '100', items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
   { name: 'Garage sweep out and dust out', items: ['Garage floor swept out', 'Cobwebs and dust removed from walls, shelving and surfaces', 'Light switches and power points wiped'] },
 ]
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
@@ -513,15 +513,15 @@ export const EOL_TERMS = [
   'Includes a re-clean guarantee for cleaning-related items raised by the real estate within 72 hours of the clean. This does not cover damage, wear and tear, pest requirements, or items outside the agreed scope.',
 ]
 export interface EolAddDef { k: EolKey; label: string; unit: string; max?: number; rate?: number; pct?: number; re: RegExp; items: string[] }
-/** The add-ons on the website's End of Lease form, with the website calculator's rates. All prices include GST. */
+/** The add-ons on the website's End of Lease form, with the website's prices incl GST (src/lib/endOfLeasePricing.js: blinds $15 + GST, a wall 10 min at $70/hr + GST, mattress and sofa $100 + GST, fridge $100 incl GST). */
 export const EOL_ADDS: EolAddDef[] = [
   { k: 'carpet', label: 'Carpet steam clean', unit: 'room', max: 40, rate: 50, re: /carpet/i, items: SPEC['Carpet steam clean'] },
-  { k: 'blinds', label: 'Blind cleaning', unit: 'blind', max: 60, rate: 15, re: /blind/i, items: ['Blinds dusted and wiped, slat by slat', 'Cords, chains and fittings wiped', 'Marks spot-cleaned where possible'] },
-  { k: 'walls', label: 'Wall cleaning', unit: 'wall', max: 80, rate: 70 / 6, re: /wall/i, items: ['Marks and scuffs spot-cleaned', 'Marked walls wiped down', 'Care taken on painted finishes (results depend on the paint)'] },
+  { k: 'blinds', label: 'Blind cleaning', unit: 'blind', max: 60, rate: 16.5, re: /blind/i, items: ['Blinds dusted and wiped, slat by slat', 'Cords, chains and fittings wiped', 'Marks spot-cleaned where possible'] },
+  { k: 'walls', label: 'Wall cleaning', unit: 'wall', max: 80, rate: 12.83, re: /wall/i, items: ['Marks and scuffs spot-cleaned', 'Marked walls wiped down', 'Care taken on painted finishes (results depend on the paint)'] },
   { k: 'furnished', label: 'Furnished property', unit: '', pct: 25, re: /furnish/i, items: ['Furniture moved where safe, cleaned under and around', 'Furniture surfaces dusted and wiped', 'Extra time allowed for a furnished home'] },
-  { k: 'mattress', label: 'Mattress cleaning', unit: '', rate: 100, re: /mattress/i, items: ['Mattress vacuumed, both sides where possible', 'Spot stains treated', 'Deodorised'] },
-  { k: 'sofa', label: 'Sofa cleaning', unit: '', rate: 100, re: /sofa|couch/i, items: ['Fabric sofa vacuumed, including under cushions', 'Spot stains treated', 'Deodorised'] },
-  { k: 'fridge', label: 'Fridge interior', unit: '', re: /fridge/i, items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
+  { k: 'mattress', label: 'Mattress cleaning', unit: '', rate: 110, re: /mattress/i, items: ['Mattress vacuumed, both sides where possible', 'Spot stains treated', 'Deodorised'] },
+  { k: 'sofa', label: 'Sofa cleaning', unit: '', rate: 110, re: /sofa|couch/i, items: ['Fabric sofa vacuumed, including under cushions', 'Spot stains treated', 'Deodorised'] },
+  { k: 'fridge', label: 'Fridge interior', unit: '', rate: 100, re: /fridge/i, items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
 ]
 export const EOL_ADDK = Object.fromEntries(EOL_ADDS.map(d => [d.k, d])) as Record<EolKey, EolAddDef>
 export function eolAddsBlank(): EolAdd[] { return EOL_ADDS.map(a => ({ k: a.k, on: false, qty: a.unit ? '1' : '', price: '', fromWeb: false, webPrice: '', items: tasks(a.items) })) }

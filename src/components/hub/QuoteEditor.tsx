@@ -8,7 +8,8 @@ import { Back } from './icons'
 import { saveQuote } from '@/actions/hub-quotes'
 import { setFlash } from '@/lib/hub/flash'
 import { useDiv } from '@/lib/hub/use-div'
-import { hrsText, quoteCalc, resWindowsPrice, RES_CARPET_ROOM } from '@/lib/hub/price-calc'
+import { eolFurnishedPrice, hrsText, quoteCalc, resWindowsPrice, RES_CARPET_ROOM } from '@/lib/hub/price-calc'
+import { jobTotal } from '@/lib/hub/job-total'
 import {
   EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, quoteTermsV, standardAddItems, webRows, EXTRA_PRESETS,
   ndisHoursLine, ndisQuotePrice, ndisQuoteRate, ndisQuoteTerms,
@@ -32,15 +33,21 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
   const [touched, setTouched] = useState(false)
   const [err, setErr] = useState('')
   const [busy, start] = useTransition()
-  const set = (fn: (y: Quote) => void) => { const y: Quote = JSON.parse(JSON.stringify(q)); fn(y); follow(y); setQState(y); setErr(''); setTouched(true) }
+  const set = (fn: (y: Quote) => void) => { const y: Quote = JSON.parse(JSON.stringify(q)); fn(y); follow(y, q); setQState(y); setErr(''); setTouched(true) }
   // While the calculator is on, the clean price and hours follow it (and a furnished add-on follows the clean).
-  function follow(y: Quote) {
+  function follow(y: Quote, prev?: Quote) {
     // NDIS: the price is always the hours × the NDIS price limit.
     if (y.ndis) { const p = ndisQuotePrice(y, today); y.price = p > 0 ? String(p) : ''; return }
+    // Internal windows follow the bedrooms while the price is still the standard one (or empty), not one you typed.
+    if (prev && y.type !== 'eol' && y.windows.on && !y.windows.fromWeb && +prev.beds !== +y.beds) {
+      const was = qMoney(prev.windows.price)
+      if (!was || was === resWindowsPrice(+prev.beds || 0)) y.windows.price = String(resWindowsPrice(+y.beds || 0))
+    }
     if (!y.calc?.auto) return
     const c = quoteCalc(y)
     y.price = c ? String(c.price) : ''; y.hours = c ? hrsText(c.hours) : ''; y.priceFromWeb = false
-    const f = y.eol?.adds.find(a => a.k === 'furnished' && a.on); if (f) f.price = eolAutoPrice(f, y.price)
+    const f = y.eol?.adds.find(a => a.k === 'furnished' && a.on)
+    if (f) f.price = c ? String(eolFurnishedPrice(c.hours, c.price)) : eolAutoPrice(f, y.price)
   }
   const setCalc = (k: 'auto' | 'pets' | 'unit', v: boolean) => set(y => { y.calc = { auto: !!y.calc?.auto, ...y.calc, [k]: v } })
   const backHref = from === 'view' && q.id ? `${base}/quotes/${q.id}` : from === 'client' && q.forHome ? `${base}/clients/${q.forHome}` : base + '/quotes'
@@ -65,6 +72,7 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
   const eol = q.type === 'eol'
   const only = eol && !!q.eol?.only
   const shown = only ? eTotal(q) : price
+  const job = jobTotal(q)
   // Full end of lease clean, or add-ons on their own (e.g. carpet steam cleaning only): no clean, scope or clean price.
   const setOnly = (v: boolean) => { if (v !== only) set(y => {
     if (!y.eol) return
@@ -335,6 +343,12 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
         <p className="nchint">Your details close the quote: Laith Humadi, {BRAND.email}, 0407 026 360, www.{BRAND.website}.</p>
 
         {err && <p className="ferr" role="alert">{err}</p>}
+        {!nd && <div className="jobbar" data-testid="job-total" aria-live="polite">
+          <p className="jbtop"><span>Job total</span><strong>{job.total > 0 ? cash2(job.total) : '$0.00'}</strong><em>{job.per}</em></p>
+          {job.parts.length > 0 && <p className="jbparts">{job.parts.join(' · ')}</p>}
+          {job.unpriced.length > 0 && <p className="jbwarn">No price yet: {job.unpriced.join(', ')}</p>}
+          {job.internal && <p className="jbint">Internal: {job.internal}</p>}
+        </div>}
         <div className="cpbtns">
           {!nd && <button type="button" className="btn call" disabled={busy} onClick={() => act('send')}>{q.status === 'sent' || q.status === 'changes' ? 'Send revised quote' : 'Send to client'}</button>}
           <button type="button" className={nd ? 'btn call' : 'btn log'} disabled={busy} onClick={() => act('preview')}>Save and preview</button>
