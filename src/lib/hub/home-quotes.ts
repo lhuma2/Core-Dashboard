@@ -98,12 +98,13 @@ const tasks = (l: string[]): Task[] => l.map(text => ({ text }))
 
 export function residentialScope(type: QType): Box[] {
   const deep = [
-    { heading: 'Full kitchen', items: ['Cooktop, range hood & appliance fronts deep cleaned', 'Microwave, inside & out', 'Cupboards & drawers, inside & out', 'Benchtops & splashback degreased', 'Sink & tapware descaled'] },
-    { heading: 'Bathrooms & ensuites', items: ['Wall & floor tiles scrubbed, grout detailed', 'Shower, screen & bathtub descaled', 'Toilet cleaned & sanitised', 'Vanity, cabinets, mirrors & fixtures', 'Exhaust fans & air vents dusted'] },
-    { heading: 'Bedrooms & living areas', items: ['Wardrobes & built-ins, inside & out', 'Table tops wiped down', 'Mirrors, shelving & surfaces', 'Light fittings & ceiling fans dusted'] },
+    // Wording tightened 11 Dec 2026 so each line matches what the paid hours cover. Saved quotes keep their own scope.
+    { heading: 'Full kitchen', items: ['Cooktop & range hood degreased', 'Appliance fronts wiped & degreased', 'Microwave, inside & out', 'Cupboards & drawers, inside when empty, outside wiped', 'Benchtops & splashback degreased', 'Sink & tapware descaled'] },
+    { heading: 'Bathrooms & ensuites', items: ['Tiles cleaned, grout spot-scrubbed (stained or discoloured grout is not restored)', 'Shower, screen & bathtub: general soap scum & light scale removed', 'Toilet cleaned & sanitised', 'Vanity, cabinets, mirrors & fixtures', 'Exhaust fans & air vents dusted'] },
+    { heading: 'Bedrooms & living areas', items: ['Wardrobes & built-ins, inside when empty, outside wiped', 'Table tops wiped down', 'Mirrors, shelving & surfaces', 'Light fittings & ceiling fans dusted (external only, no disassembly)'] },
     { heading: 'Fixtures', items: ['Skirting boards wiped', 'Light switches & power points', 'Cobwebs removed throughout'] },
-    { heading: 'Laundry', items: ['Trough/sink & tapware', 'Cabinets, inside & out', 'Exterior of washer/dryer'] },
-    { heading: 'Floors', items: ['Floors vacuumed & mopped', 'Edges & corners detailed'] },
+    { heading: 'Laundry', items: ['Trough/sink & tapware', 'Cabinets, inside when empty, outside wiped', 'Exterior of washer/dryer'] },
+    { heading: 'Floors', items: ['Floors vacuumed & mopped, including edges'] },
   ]
   const general = [
     { heading: 'Full kitchen', items: ['External oven & microwave, cooktop & range hood', 'Benchtops & splashback', 'Sink & tapware'] },
@@ -115,7 +116,16 @@ export function residentialScope(type: QType): Box[] {
   return (type === 'deep' ? deep : general).map(g => ({ heading: g.heading, items: tasks(g.items) }))
 }
 
-export function residentialTermsGlance(type: QType, every?: QEvery): string[] {
+/** Deep clean terms added 11 Dec 2026 (terms wording 3). */
+export const DEEP_TERMS_V3 = [
+  'Results depend on the condition of surfaces. We can’t restore permanent stains, damage or wear.',
+  'Any concerns must be raised within 24 hours, and we’ll return to fix listed items only.',
+]
+/** Furniture term added 11 Dec 2026 to every home quote (terms wording 3). */
+export const FURNITURE_TERM_V3 = 'Our team does not move heavy or bulky furniture or appliances. Please make sure any areas you’d like cleaned are clear and accessible before we arrive. We’ll clean around anything left in place.'
+
+/** v: the terms wording the quote was sent with (QUOTE_TERMS_V); deep cleans from 3 get DEEP_TERMS_V3. */
+export function residentialTermsGlance(type: QType, every?: QEvery, v: number = QUOTE_TERMS_V): string[] {
   const one = every ? every === 'oneoff' : type === 'deep'
   const t = [
     'This quote is valid for 30 days from the date of issue and applies to the scope and price set out above.',
@@ -125,6 +135,8 @@ export function residentialTermsGlance(type: QType, every?: QEvery): string[] {
     one ? 'At least 24 hours’ notice is required to cancel or reschedule. Less notice, or a lockout on arrival, incurs a fee of up to 100% of the quoted price.' : 'At least 24 hours’ notice is required to cancel or reschedule a visit. Less notice, or a lockout on arrival, incurs a fee of up to 100% of that visit’s charge.',
   ]
   t.push(one ? 'This quote covers a one-off ' + (type === 'deep' ? 'deep clean' : 'clean') + '. Ongoing or additional services will be quoted separately.' : 'Once accepted, the service continues on a recurring basis until terminated by either party on 14 days’ written notice.')
+  if (v >= 3) t.push(FURNITURE_TERM_V3)
+  if (type === 'deep' && v >= 3) t.push(...DEEP_TERMS_V3)
   return t
 }
 
@@ -378,11 +390,13 @@ export interface QuoteDoc {
   chargesHead: string
 }
 /**
- * The wording version of a quote's additional-charges line. 2 adds shower glass calcification or mineral deposits
- * (End of Lease) and the line itself (residential). A quote shows the wording it was sent with: drafts and anything
- * saved or sent from now on show the current one; quotes sent before carry no number and keep the old wording.
+ * The wording version of a quote's additional-charges line and terms. 2 adds shower glass calcification or mineral deposits
+ * (End of Lease) and the line itself (residential). 3 adds DEEP_TERMS_V3 to deep cleans. A quote shows the wording it was
+ * sent with: drafts and anything saved or sent from now on show the current one; quotes sent before keep the old wording.
  */
-export const QUOTE_TERMS_V = 2
+export const QUOTE_TERMS_V = 3
+/** The terms wording a quote shows: the current one for a draft, else the one it was saved or sent with. */
+export const quoteTermsV = (q: Pick<Quote, 'status' | 'tv'>) => (q.status === 'draft' ? QUOTE_TERMS_V : q.tv || 1)
 export function quoteDoc(q: Quote, today: string): QuoteDoc {
   const d = quoteDocBase(q, today)
   if (q.ndis) return ndisDoc(d, q, today)
@@ -436,7 +450,7 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
     totalLine: eol ? (addons.length ? 'Total: ' + cash2(eTotal(q)) + ' incl GST' : '') : addons.length ? qTotalLine(q.every, price, q.windows.on ? qMoney(q.windows.price) : 0, q.carpet.on && q.type === 'deep' ? qMoney(q.carpet.price) : 0, q.windows.freq, xTotal(q)) : '',
     addonsLead: addons.length > 1 ? 'The add-ons you asked for are included below.' : 'The add-on you asked for is included below.',
     scope: q.scope.map((g, i) => ({ num: ('0' + (i + 1)).slice(-2), heading: g.heading, items: g.items.map(it => { const m = /^(.*?)\s*\(([^()]*\*)\)\s*$/.exec(it.text || ''); return { text: m ? m[1] : it.text, tag: m ? m[2] : '' } }) })),
-    terms: eol ? EOL_TERMS : residentialTermsGlance(q.type, q.every),
+    terms: eol ? EOL_TERMS : residentialTermsGlance(q.type, q.every, quoteTermsV(q)),
     addons, gst: 'Incl. GST', chargesHead: 'Subject to additional charges', termsNote: 'Full terms are set out in Core Cleaning’s Master Terms & Conditions, which apply to this quote.',
   }
   return eOnly(q) ? quoteDocOnly(d, q) : d
