@@ -10,7 +10,7 @@ import { setFlash } from '@/lib/hub/flash'
 import { useDiv } from '@/lib/hub/use-div'
 import { hrsText, quoteCalc, resWindowsPrice, RES_CARPET_ROOM } from '@/lib/hub/price-calc'
 import {
-  EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, standardAddItems, webRows, EXTRA_PRESETS,
+  EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, quoteTermsV, standardAddItems, webRows, EXTRA_PRESETS,
   ndisHoursLine, ndisQuotePrice, ndisQuoteRate, ndisQuoteTerms,
   type EolAdd, type Quote, type QEvery, type ResExtra, type WinFreq,
 } from '@/lib/hub/home-quotes'
@@ -80,7 +80,7 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
     }
   }) }
   const nd = !!q.ndis
-  const terms = eol ? EOL_TERMS : nd ? ndisQuoteTerms(q, today) : residentialTermsGlance(q.type, q.every)
+  const terms = eol ? EOL_TERMS : nd ? ndisQuoteTerms(q, today) : residentialTermsGlance(q.type, q.every, quoteTermsV(q))
   const stdScope = (y: Quote) => (y.type === 'eol' ? eolScope(y.eol?.garage, y.eol?.balcony) : residentialScope(y.type))
   const setAdd = (ai: number, fn: (a: EolAdd, y: Quote) => void) => set(y => { if (y.eol) fn(y.eol.adds[ai], y) })
   const setX = (xi: number, fn: (x: ResExtra) => void) => set(y => { if (y.extras?.[xi]) fn(y.extras[xi]) })
