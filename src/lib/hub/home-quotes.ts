@@ -6,7 +6,7 @@
 import type { QuoteRequest } from '@/lib/documents/quote-request'
 import { brisbaneToday } from './figures'
 import { ndisRateFor, NDIS_ITEM, NDIS_ITEM_NAME } from './ndis'
-import { RES_OVEN_PRICE } from './price-calc'
+import { eolBlindsPrice, RES_OVEN_PRICE } from './price-calc'
 
 /** The Brisbane calendar day of a timestamp (the website sends UTC times). */
 function brisbaneDay(ts?: string): string | undefined { if (!ts) return undefined; const d = new Date(ts); return isNaN(+d) ? ts.slice(0, 10) : brisbaneToday(d) }
@@ -383,7 +383,7 @@ export interface QuoteDoc {
   scopeSub: string; excl: string; price: string; per: string; priceKick: string; hoursLine: string; totalLine: string; addonsLead: string
   scope: { num: string; heading: string; items: { text: string; tag: string }[] }[]
   terms: string[]
-  addons: { name: string; desc: string; items: string[]; price: string }[]
+  addons: { name: string; desc: string; items: string[]; price: string; note?: string }[]
   /** 'Incl. GST', or 'GST-free' on an NDIS quote. */
   gst: string
   /** The line under the terms. */
@@ -397,7 +397,9 @@ export interface QuoteDoc {
  * exclusion and the deep clean on-site rate. A quote shows the wording it was
  * sent with: drafts and anything saved or sent from now on show the current one; quotes sent before keep the old wording.
  */
-export const QUOTE_TERMS_V = 4
+export const QUOTE_TERMS_V = 5
+/** Under the blinds and internal windows add-ons from terms 5 (12 Dec 2026): fixed security bars and screens stay on. */
+export const BARS_NOTE = 'Security bars, grilles or screens that need tools to remove are not taken off. Areas they block, such as windows, tracks or blinds behind them, are cleaned only as far as can be reached.'
 /** The terms wording a quote shows: the current one for a draft, else the one it was saved or sent with. */
 export const quoteTermsV = (q: Pick<Quote, 'status' | 'tv'>) => (q.status === 'draft' ? QUOTE_TERMS_V : q.tv || 1)
 export function quoteDoc(q: Quote, today: string): QuoteDoc {
@@ -417,7 +419,7 @@ function quoteDocOnly(d: QuoteDoc, q: Quote): QuoteDoc {
     ...d, only: true, charges: ADDON_CHARGES,
     typeLabel: label, freqLine: 'One-off service' + (q.start ? ', ' + dLong(q.start) : ''),
     scopeSub: 'The service you asked for, covering the following.',
-    scope: adds.map((a, i) => ({ num: ('0' + (i + 1)).slice(-2), heading: (EOL_ADDK[a.k]?.label || a.k) + (eUnits(a) ? ' (' + eUnits(a) + ')' : ''), items: eLines(a).map(text => ({ text, tag: '' })) })),
+    scope: adds.map((a, i) => ({ num: ('0' + (i + 1)).slice(-2), heading: (EOL_ADDK[a.k]?.label || a.k) + (eUnits(a) ? ' (' + eUnits(a) + ')' : ''), items: [...eLines(a), ...(a.k === 'blinds' && quoteTermsV(q) >= 5 ? [BARS_NOTE] : [])].map(text => ({ text, tag: '' })) })),
     price: cash2(eTotal(q)), per: '', priceKick: label,
     priceSub: adds.map(a => [eUnits(a), adds.length > 1 ? cash2(qMoney(a.price)) : ''].filter(Boolean).join(', ')).filter(Boolean).join(' · '),
     totalLine: '', addons: [], addonsLead: '',
@@ -430,12 +432,13 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
   let excl = eol ? '' : residentialExcludes(ovenOut, quoteTermsV(q))
   if (q.carpet.on && q.type === 'deep') excl = excl.replace('carpet steam cleaning, ', '')
   const addons: QuoteDoc['addons'] = []
-  if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)) })
+  const bars = quoteTermsV(q) >= 5 ? BARS_NOTE : undefined
+  if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)), note: bars })
   if (q.carpet.on && q.type === 'deep') {
     const cr = +q.carpet.rooms, ch = +q.carpet.halls
     addons.push({ name: 'Carpet Steam Cleaning', desc: [cr ? cr + (cr === 1 ? ' room' : ' rooms') : '', ch ? ch + (ch === 1 ? ' hallway' : ' hallways') : ''].filter(Boolean).join(' and '), items: qAddLines(q, 'carpet'), price: cash2(qMoney(q.carpet.price)) })
   }
-  if (eol) for (const a of eAddsOn(q)) addons.push({ name: EOL_ADDK[a.k]?.label || a.k, desc: eUnits(a), items: eLines(a), price: cash2(qMoney(a.price)) })
+  if (eol) for (const a of eAddsOn(q)) addons.push({ name: EOL_ADDK[a.k]?.label || a.k, desc: eUnits(a), items: eLines(a), price: cash2(qMoney(a.price)), note: a.k === 'blinds' ? bars : undefined })
   for (const x of xAdds(q)) addons.push({ name: (x.name || '').trim() || 'Add-on', desc: '', items: xLines(x), price: cash2(qMoney(x.price)) })
   const from = q.sentAt || q.created || today
   const d: QuoteDoc = {
@@ -512,11 +515,11 @@ export const EOL_TERMS = [
   'At least 24 hours’ notice is required to cancel or reschedule. Less notice, or a lockout on arrival, incurs a fee of up to 100% of the quoted price.',
   'Includes a re-clean guarantee for cleaning-related items raised by the real estate within 72 hours of the clean. This does not cover damage, wear and tear, pest requirements, or items outside the agreed scope.',
 ]
-export interface EolAddDef { k: EolKey; label: string; unit: string; max?: number; rate?: number; pct?: number; re: RegExp; items: string[] }
-/** The add-ons on the website's End of Lease form, with the website's prices incl GST (src/lib/endOfLeasePricing.js: blinds $15 + GST, a wall 10 min at $70/hr + GST, mattress and sofa $100 + GST, fridge $100 incl GST). */
+export interface EolAddDef { k: EolKey; label: string; unit: string; max?: number; rate?: number; pct?: number; byBeds?: boolean; re: RegExp; items: string[] }
+/** The add-ons on the website's End of Lease form, with the website's prices incl GST (src/lib/endOfLeasePricing.js: blinds by bedrooms ($10 above internal windows), a wall 10 min at $70/hr + GST, mattress and sofa $100 + GST, fridge $100 incl GST). */
 export const EOL_ADDS: EolAddDef[] = [
   { k: 'carpet', label: 'Carpet steam clean', unit: 'room', max: 40, rate: 50, re: /carpet/i, items: SPEC['Carpet steam clean'] },
-  { k: 'blinds', label: 'Blind cleaning', unit: 'blind', max: 60, rate: 16.5, re: /blind/i, items: ['Blinds dusted and wiped, slat by slat', 'Cords, chains and fittings wiped', 'Marks spot-cleaned where possible'] },
+  { k: 'blinds', label: 'Blind cleaning', unit: '', byBeds: true, re: /blind/i, items: ['Blinds dusted and wiped, slat by slat', 'Cords, chains and fittings wiped', 'Marks spot-cleaned where possible'] },
   { k: 'walls', label: 'Wall cleaning', unit: 'wall', max: 80, rate: 12.83, re: /wall/i, items: ['Marks and scuffs spot-cleaned', 'Marked walls wiped down', 'Care taken on painted finishes (results depend on the paint)'] },
   { k: 'furnished', label: 'Furnished property', unit: '', pct: 25, re: /furnish/i, items: ['Furniture moved where safe, cleaned under and around', 'Furniture surfaces dusted and wiped', 'Extra time allowed for a furnished home'] },
   { k: 'mattress', label: 'Mattress cleaning', unit: '', rate: 110, re: /mattress/i, items: ['Mattress vacuumed, both sides where possible', 'Spot stains treated', 'Deodorised'] },
@@ -532,9 +535,10 @@ export function eUnits(a: EolAdd): string { const d = EOL_ADDK[a.k], n = +a.qty 
 export function eLines(a: EolAdd): string[] { return (a.items || []).map(i => (i.text || '').trim()).filter(Boolean) }
 export function eTotal(q: { price: string; eol?: EolBody }): number { return (q.eol?.only ? 0 : qMoney(q.price)) + eAddsOn(q).reduce((t, a) => t + qMoney(a.price), 0) }
 /** The website rate for an add-on at this count (furnished is a share of the clean). '' when there's no rate. */
-export function eolAutoPrice(a: EolAdd, basePrice: string): string {
+export function eolAutoPrice(a: EolAdd, basePrice: string, beds?: number | string): string {
   const d = EOL_ADDK[a.k]
   if (!d) return a.price
+  if (d.byBeds) return String(eolBlindsPrice(+(beds ?? 0) || 0))
   if (d.rate && d.unit) return String(Math.round(d.rate * (+a.qty || 0) * 100) / 100)
   if (d.rate) return String(d.rate)
   if (d.pct) return qMoney(basePrice) > 0 ? String(Math.round(qMoney(basePrice) * d.pct) / 100) : ''
@@ -543,6 +547,7 @@ export function eolAutoPrice(a: EolAdd, basePrice: string): string {
 /** "Website rate $50.00 a room." under each add-on in the editor. */
 export function eolRateNote(a: EolAdd): string {
   const d = EOL_ADDK[a.k]
+  if (d.byBeds) return 'Website rate by bedrooms: ' + [1, 2, 3, 4, 5].map(b => cash(eolBlindsPrice(b))).join(', ') + ' (1 to 5+ bed).'
   if (d.unit && d.rate) return 'Website rate ' + cash2(d.rate) + ' a ' + d.unit + '.'
   if (d.pct) return 'Website rate +' + d.pct + '% of the clean.'
   if (d.rate) return 'Website rate ' + cash2(d.rate) + ' flat.'

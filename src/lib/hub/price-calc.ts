@@ -45,6 +45,10 @@ export const RES_OVEN_PRICE = 100
 export const resWindowsPrice = (beds: number) => (beds >= 5 ? 150 : beds >= 4 ? 135 : beds >= 3 ? 115 : beds >= 2 ? 80 : 60)
 /** The cleaner's paid hours for the internal windows add-on, by bedrooms. */
 export const resWindowsHours = (beds: number) => (beds >= 5 ? 2 : beds >= 4 ? 1.75 : beds >= 3 ? 1.5 : beds >= 2 ? 1 : 0.75)
+/** End of lease blind cleaning by bedrooms, incl GST: $10 above internal windows (set 12 Dec 2026). */
+export const eolBlindsPrice = (beds: number) => resWindowsPrice(beds) + 10
+/** The cleaner's paid hours for blind cleaning: the same as internal windows. */
+export const eolBlindsHours = (beds: number) => resWindowsHours(beds)
 /** Carpet steam cleaning add-on on a deep clean, a room, incl GST. */
 export const RES_CARPET_ROOM = 50
 
