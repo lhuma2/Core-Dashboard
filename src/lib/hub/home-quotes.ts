@@ -101,7 +101,7 @@ export function residentialScope(type: QType): Box[] {
     // Wording tightened 11 Dec 2026 so each line matches what the paid hours cover. Saved quotes keep their own scope.
     { heading: 'Full kitchen', items: ['Cooktop & range hood degreased', 'Appliance fronts wiped & degreased', 'Microwave, inside & out', 'Cupboards & drawers, inside when empty, outside wiped', 'Benchtops & splashback degreased', 'Sink & tapware descaled'] },
     { heading: 'Bathrooms & ensuites', items: ['Tiles cleaned, grout spot-scrubbed (stained or discoloured grout is not restored)', 'Shower, screen & bathtub: general soap scum & light scale removed', 'Toilet cleaned & sanitised', 'Vanity, cabinets, mirrors & fixtures', 'Exhaust fans & air vents dusted'] },
-    { heading: 'Bedrooms & living areas', items: ['Wardrobes & built-ins, inside when empty, outside wiped', 'Table tops wiped down', 'Mirrors, shelving & surfaces', 'Light fittings & ceiling fans dusted (external only, no disassembly)'] },
+    { heading: 'Bedrooms & living areas', items: ['Wardrobes & built-ins, inside when empty, outside wiped', 'All hard furniture surfaces wiped (tables, desks, benches, cabinet & drawer fronts), where clear of personal items', 'Mirrors, shelving & surfaces', 'Light fittings & ceiling fans dusted (external only, no disassembly)'] },
     { heading: 'Fixtures', items: ['Skirting boards wiped', 'Light switches & power points', 'Cobwebs removed throughout'] },
     { heading: 'Laundry', items: ['Trough/sink & tapware', 'Cabinets, inside when empty, outside wiped', 'Exterior of washer/dryer'] },
     { heading: 'Floors', items: ['Floors vacuumed & mopped, including edges'] },
@@ -141,11 +141,13 @@ export function residentialTermsGlance(type: QType, every?: QEvery, v: number = 
 }
 
 /** Residential (deep and regular) quotes: the additional-charges line, as on End of Lease quotes. Added 19 Nov 2026. */
+/** Deep clean additional-charges line from terms wording 4 (11 Dec 2026): the on-site rate. */
+export const RES_CHARGES_DEEP = 'Excessive or extra-heavy mould, heavy grease or baked-on build-up, shower glass calcification or mineral deposits, and heavily soiled areas found on site are charged at $66/hr incl GST in 30 minute blocks, only with your approval first.'
 export const RES_CHARGES = 'Excessive or extra-heavy mould, heavy grease or baked-on build-up, shower glass calcification or mineral deposits, and heavily soiled areas may incur an additional charge. Any variation will be confirmed with you before further work proceeds.'
 
 /** ovenOut: a deep clean whose scope and add-ons don't cover the oven (since 9 Dec 2026 the oven is an add-on). */
-export function residentialExcludes(ovenOut = false): string {
-  return 'Excludes carpet steam cleaning, ' + (ovenOut ? 'inside the oven (available as an add-on), ' : '') + 'pest control, rubbish removal, and any item outside the scope listed above. Table tops with excessive belongings are left untouched to avoid loss of items.'
+export function residentialExcludes(ovenOut = false, v: number = QUOTE_TERMS_V): string {
+  return 'Excludes carpet steam cleaning, ' + (ovenOut ? 'inside the oven (available as an add-on), ' : '') + 'pest control, rubbish removal, and any item outside the scope listed above. Table tops with excessive belongings are left untouched to avoid loss of items.' + (v >= 4 ? ' Upholstery, mattresses and the inside of freestanding furniture are not included.' : '')
 }
 
 // ── website request → quote ───────────────────────────────────
@@ -391,10 +393,11 @@ export interface QuoteDoc {
 }
 /**
  * The wording version of a quote's additional-charges line and terms. 2 adds shower glass calcification or mineral deposits
- * (End of Lease) and the line itself (residential). 3 adds DEEP_TERMS_V3 to deep cleans. A quote shows the wording it was
+ * (End of Lease) and the line itself (residential). 3 adds DEEP_TERMS_V3 to deep cleans. 4 adds the upholstery
+ * exclusion and the deep clean on-site rate. A quote shows the wording it was
  * sent with: drafts and anything saved or sent from now on show the current one; quotes sent before keep the old wording.
  */
-export const QUOTE_TERMS_V = 3
+export const QUOTE_TERMS_V = 4
 /** The terms wording a quote shows: the current one for a draft, else the one it was saved or sent with. */
 export const quoteTermsV = (q: Pick<Quote, 'status' | 'tv'>) => (q.status === 'draft' ? QUOTE_TERMS_V : q.tv || 1)
 export function quoteDoc(q: Quote, today: string): QuoteDoc {
@@ -402,7 +405,7 @@ export function quoteDoc(q: Quote, today: string): QuoteDoc {
   if (q.ndis) return ndisDoc(d, q, today)
   if (d.only) return d
   if (q.status !== 'draft' && (q.tv || 1) < 2) return { ...d, charges: d.isEol ? EOL_CHARGES_V1 : '' }
-  return { ...d, charges: d.isEol ? EOL_CHARGES : RES_CHARGES }
+  return { ...d, charges: d.isEol ? EOL_CHARGES : q.type === 'deep' && quoteTermsV(q) >= 4 ? RES_CHARGES_DEEP : RES_CHARGES }
 }
 /** The additional-charges line on an add-ons only quote (no end of lease clean). Added 20 Nov 2026. */
 export const ADDON_CHARGES = 'Heavily soiled areas, stains or marks that need extra treatment, items beyond the scope above, and anything not reasonably accessible may incur an additional charge. Any variation will be confirmed with you before further work proceeds. Final scope is subject to on-site inspection.'
@@ -424,7 +427,7 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
   const price = qMoney(q.price)
   const eol = q.type === 'eol'
   const ovenOut = q.type === 'deep' && !(q.scope || []).some(b => b.items.some(i => /oven/i.test(i.text))) && !xAdds(q).some(x => /oven/i.test(x.name))
-  let excl = eol ? '' : residentialExcludes(ovenOut)
+  let excl = eol ? '' : residentialExcludes(ovenOut, quoteTermsV(q))
   if (q.carpet.on && q.type === 'deep') excl = excl.replace('carpet steam cleaning, ', '')
   const addons: QuoteDoc['addons'] = []
   if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)) })
