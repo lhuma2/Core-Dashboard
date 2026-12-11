@@ -9,7 +9,7 @@ import { saveQuote } from '@/actions/hub-quotes'
 import { setFlash } from '@/lib/hub/flash'
 import { useDiv } from '@/lib/hub/use-div'
 import { eolFurnishedPrice, hrsText, quoteCalc, resWindowsPrice, RES_CARPET_ROOM } from '@/lib/hub/price-calc'
-import { jobTotal } from '@/lib/hub/job-total'
+import { EXTRA_HOURLY_PRICE, jobTotal } from '@/lib/hub/job-total'
 import {
   EVERY_OPTS, Q_WINF_OPTS, EOL_ADDK, EOL_TERMS, eAddsOn, eTotal, eolAddNote, eolAutoPrice, eolRateNote, eolScope, addTotal, cash2, priceNote, qAddItems, qMoney, residentialScope, residentialTermsGlance, quoteTermsV, standardAddItems, webRows, EXTRA_PRESETS,
   ndisHoursLine, ndisQuotePrice, ndisQuoteRate, ndisQuoteTerms,
@@ -92,8 +92,10 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
   const stdScope = (y: Quote) => (y.type === 'eol' ? eolScope(y.eol?.garage, y.eol?.balcony) : residentialScope(y.type))
   const setAdd = (ai: number, fn: (a: EolAdd, y: Quote) => void) => set(y => { if (y.eol) fn(y.eol.adds[ai], y) })
   const setX = (xi: number, fn: (x: ResExtra) => void) => set(y => { if (y.extras?.[xi]) fn(y.extras[xi]) })
-  const addX = (name: string, items: string[], price = '') => set(y => { y.extras = y.extras || []; if (y.extras.length < 10) y.extras.push({ name, price, items: (items.length ? items : ['']).map(text => ({ text })) }) })
+  const addX = (name: string, items: string[], price = '', hrs = '') => set(y => { y.extras = y.extras || []; if (y.extras.length < 10) y.extras.push({ name, price, items: (items.length ? items : ['']).map(text => ({ text })), ...(hrs ? { hrs } : {}) }) })
   const xs = q.extras || []
+  /** An add-on charged by the hour: its price at $66/hr incl GST, '' with no hours. */
+  const hourPrice = (h?: string) => { const n = parseFloat(h || ''); return n > 0 ? String(Math.round(n * EXTRA_HOURLY_PRICE * 100) / 100) : '' }
   const winNote = q.windows.fromWeb ? 'Picked on the website at ' + cash2(qMoney(q.windows.webPrice)) + '. Shows on the quote.' : (q.windows.on ? 'Added by you. Shows on the quote.' : 'Not picked, so it is not on the quote. Tick it only if they asked another way.')
   const carNote = q.carpet.fromWeb ? 'Picked on the website at ' + cash2(qMoney(q.carpet.webPrice)) + '. Shows on the quote.' : (q.carpet.on ? 'Added by you. Shows on the quote.' : 'Not picked, so it is not on the quote. Tick it only if they asked another way.')
 
@@ -303,14 +305,15 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
         )}
         {!eol && q.every === 'oneoff' && <div className="extracard" data-testid="own-addons">
           <strong className="xhead">Your own add-ons</strong>
-          <p className="fhint">Anything else they asked for, like a fridge interior or a garage sweep out. Each one shows on the quote with its price and what’s included.</p>
+          <p className="fhint">Anything else they asked for, like a fridge interior or a garage sweep out. Each one shows on the quote with its price and what’s included. Cleaner hrs is internal: the cleaner is paid $50/hr, and a blank price fills at ${EXTRA_HOURLY_PRICE}/hr incl GST.</p>
           {xs.map((x, xi) => {
             const label = (x.name || '').trim() || 'add-on ' + (xi + 1)
             return (
               <div className="xadd" key={xi} data-testid={'own-addon-' + xi}>
                 <div className="ncgrid">
                   <label className="fld half"><span>Add-on name</span><input type="text" autoComplete="off" placeholder="e.g. Fridge interior" value={x.name} onChange={e => { const v = e.target.value; setX(xi, z => { z.name = v }) }} /></label>
-                  <label className="fld half"><span>Price ($, incl GST)</span><input type="text" inputMode="decimal" autoComplete="off" value={x.price} onChange={e => { const v = e.target.value; setX(xi, z => { z.price = v }) }} /></label>
+                  <label className="fld q"><span>Price ($, incl GST)</span><input type="text" inputMode="decimal" autoComplete="off" value={x.price} onChange={e => { const v = e.target.value; setX(xi, z => { z.price = v }) }} /></label>
+                  <label className="fld q"><span>Cleaner hrs</span><input type="text" inputMode="decimal" autoComplete="off" placeholder={/oven|fridge/i.test(x.name || '') ? '1' : 'e.g. 1.5'} value={x.hrs || ''} onChange={e => { const v = e.target.value.replace(/[^0-9.]/g, '').slice(0, 5); setX(xi, z => { const was = hourPrice(z.hrs); z.hrs = v; if (!qMoney(z.price) || (was && qMoney(z.price) === qMoney(was))) z.price = hourPrice(v) }) }} /></label>
                 </div>
                 <div className="addsow">
                   <span className="addsowh">What’s included</span>
@@ -330,7 +333,7 @@ export function QuoteEditor({ initial, today, from }: { initial: Quote; today: s
             )
           })}
           {xs.length < 10 && <div className="addsowbtns">
-            {EXTRA_PRESETS.filter(pr => (!pr.deepOnly || q.type === 'deep') && !xs.some(x => (x.name || '').trim().toLowerCase() === pr.name.toLowerCase())).map(pr => <button type="button" className="linkbtn" key={pr.name} onClick={() => addX(pr.name, pr.items, pr.price)}>+ {pr.name}{pr.price ? ' $' + pr.price : ''}</button>)}
+            {EXTRA_PRESETS.filter(pr => (!pr.deepOnly || q.type === 'deep') && !xs.some(x => (x.name || '').trim().toLowerCase() === pr.name.toLowerCase())).map(pr => <button type="button" className="linkbtn" key={pr.name} onClick={() => addX(pr.name, pr.items, pr.price, pr.hrs)}>+ {pr.name}{pr.price ? ' $' + pr.price : ''}</button>)}
             <button type="button" className="linkbtn" onClick={() => addX('', [])}>+ Other add-on</button>
           </div>}
         </div>}

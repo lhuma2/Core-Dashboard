@@ -54,7 +54,7 @@ export interface QuoteBody {
   tv?: number
 }
 /** One of your own add-ons on a residential one-off quote. */
-export interface ResExtra { name: string; price: string; items: Task[] }
+export interface ResExtra { name: string; price: string; items: Task[]; /** Internal: the cleaner's hours for it (paid at $50/hr). Never on the quote. */ hrs?: string }
 export type EolKey = 'carpet' | 'blinds' | 'walls' | 'furnished' | 'mattress' | 'sofa' | 'fridge'
 export interface EolAdd { k: EolKey; on: boolean; qty: string; price: string; fromWeb: boolean; webPrice: string; items: Task[] }
 /** only: add-ons on their own (e.g. carpet steam cleaning only), no end of lease clean, scope or clean price. */
@@ -82,9 +82,9 @@ export function xAdds(q: { type?: QType; every?: QEvery; extras?: ResExtra[] }):
 export function xLines(x: ResExtra): string[] { return (x.items || []).map(i => (i.text || '').trim()).filter(Boolean) }
 export function xTotal(q: { type?: QType; every?: QEvery; extras?: ResExtra[] }): number { return xAdds(q).reduce((t, x) => t + qMoney(x.price), 0) }
 /** Ready-made lists for your own add-ons. Pick one, then change anything. */
-export const EXTRA_PRESETS: { name: string; items: string[]; price?: string; deepOnly?: boolean }[] = [
-  { name: 'Oven clean', price: String(RES_OVEN_PRICE), deepOnly: true, items: ['Inside of the oven degreased, including racks and trays', 'Oven door glass cleaned inside and out', 'Door seals and outside of the oven wiped'] },
-  { name: 'Fridge interior', price: '100', items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
+export const EXTRA_PRESETS: { name: string; items: string[]; price?: string; hrs?: string; deepOnly?: boolean }[] = [
+  { name: 'Oven clean', price: String(RES_OVEN_PRICE), hrs: '1', deepOnly: true, items: ['Inside of the oven degreased, including racks and trays', 'Oven door glass cleaned inside and out', 'Door seals and outside of the oven wiped'] },
+  { name: 'Fridge interior', price: '100', hrs: '1', items: ['Shelves and drawers removed and washed', 'Inside walls and door seals wiped', 'Outside and handle wiped'] },
   { name: 'Garage sweep out and dust out', items: ['Garage floor swept out', 'Cobwebs and dust removed from walls, shelving and surfaces', 'Light switches and power points wiped'] },
 ]
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
@@ -223,7 +223,7 @@ export function quoteFromRequest(w: WebReq, ref: string, today: string): Quote {
     scope: residentialScope(type),
     windows: { on: !!win, price: win ? cashS(win[1]) : '', detail: 'Internal windows', items: tasks(SPEC['Internal windows']), fromWeb: !!win, webPrice: win ? cashS(win[1]) : '', freq: 'monthly' },
     carpet: { on: !!car, items: tasks(SPEC['Carpet steam clean']), price: car ? cashS(car[1]) : '', rooms: carRooms ? String(Math.min(+carRooms[1], 8)) : '0', halls: carHalls ? String(Math.min(+carHalls[1], 8)) : '0', fromWeb: !!car, webPrice: car ? cashS(car[1]) : '' },
-    ...(ov ? { extras: [{ name: ovenPreset.name, price: cashS(ov[1]), items: tasks(ovenPreset.items) }] } : {}),
+    ...(ov ? { extras: [{ name: ovenPreset.name, price: cashS(ov[1]), items: tasks(ovenPreset.items), hrs: ovenPreset.hrs }] } : {}),
   }
 }
 
@@ -311,7 +311,7 @@ export function qClean<T extends Quote>(y: T): T {
   y.scope = y.scope.map(g => ({ heading: (g.heading || '').trim() || 'Area', items: g.items.filter(i => (i.text || '').trim()).map(i => ({ text: i.text.trim() })) })).filter(g => g.items.length)
   for (const k of ['windows', 'carpet'] as const) y[k].items = qAddLines(y, k).map(text => ({ text }))
   if (y.eol) for (const a of y.eol.adds) a.items = eLines(a).map(text => ({ text }))
-  if (y.extras) y.extras = y.extras.map(x => ({ name: (x.name || '').trim(), price: (x.price || '').trim(), items: xLines(x).map(text => ({ text })) }))
+  if (y.extras) y.extras = y.extras.map(x => ({ name: (x.name || '').trim(), price: (x.price || '').trim(), items: xLines(x).map(text => ({ text })), ...(parseFloat(x.hrs || '') > 0 ? { hrs: String(parseFloat(x.hrs || '')) } : {}) }))
     .filter(x => x.name || qMoney(x.price) > 0 || x.items.length)
   if (y.ndis) ndisFix(y)
   return y
