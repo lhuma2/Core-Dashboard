@@ -17,27 +17,34 @@ export const RES_MIN_HOURS = 2.75
 /** Regular cleans: $ an hour before GST, cleaner pay $45 + 20% margin. */
 export const RES_RATE_EX = 45 * 1.2
 
-// ── Deep cleans: a fixed price list (set 9 Dec 2026) ──────────
-/** Price incl GST, and the paid hours the cleaner gets for the job at RES_DEEP_PAY an hour (about 27% margin). */
+// ── Deep cleans: a fixed price list (set 11 Dec 2026, realistic hours for a lived-in home) ──
+/** Cleaner hours a deep clean area: one kitchen, laundry and fixtures & floors per home, plus each room. */
+export const RES_DEEP_HRS = { kitchen: 2, bathroom: 1.5, bedroom: 0.5, livingArea: 1, laundry: 0.5, fixturesFloors: 1 }
+/** The cleaner's paid hours for a deep clean of this home. */
+export const deepHours = (beds: number, baths: number, living: number) =>
+  RES_DEEP_HRS.kitchen + RES_DEEP_HRS.laundry + RES_DEEP_HRS.fixturesFloors + beds * RES_DEEP_HRS.bedroom + baths * RES_DEEP_HRS.bathroom + living * RES_DEEP_HRS.livingArea
+/** Price incl GST (about 28% margin on $50/hr pay), and the cleaner's paid hours (deepHours). */
 export const RES_DEEP_LIST: { beds: number; baths: number; living: number; price: number; hours: number }[] = [
-  { beds: 1, baths: 1, living: 1, price: 340, hours: 4.5 },
-  { beds: 2, baths: 1, living: 1, price: 390, hours: 5 },
-  { beds: 2, baths: 2, living: 1, price: 460, hours: 6 },
-  { beds: 3, baths: 1, living: 1, price: 480, hours: 6.25 },
-  { beds: 3, baths: 2, living: 1, price: 530, hours: 7 },
-  { beds: 3, baths: 2, living: 2, price: 590, hours: 7.75 },
-  { beds: 4, baths: 2, living: 2, price: 650, hours: 8.5 },
-  { beds: 5, baths: 3, living: 2, price: 790, hours: 10.5 },
+  { beds: 1, baths: 1, living: 1, price: 500, hours: 6.5 },
+  { beds: 2, baths: 1, living: 1, price: 540, hours: 7 },
+  { beds: 2, baths: 2, living: 1, price: 650, hours: 8.5 },
+  { beds: 3, baths: 1, living: 1, price: 570, hours: 7.5 },
+  { beds: 3, baths: 2, living: 1, price: 690, hours: 9 },
+  { beds: 4, baths: 2, living: 1, price: 720, hours: 9.5 },
+  { beds: 3, baths: 2, living: 2, price: 760, hours: 10 },
+  { beds: 4, baths: 2, living: 2, price: 800, hours: 10.5 },
+  { beds: 5, baths: 3, living: 2, price: 950, hours: 12.5 },
 ]
 /** A home not on the list starts from the closest listed home and moves by these amounts (incl GST) a room. */
-export const RES_DEEP_STEP = { bedroom: 70, bathroom: 60, livingArea: 55 }
-/** Cleaner pay an hour, and the share of the price ex GST that goes to pay when paid hours are worked out. */
+export const RES_DEEP_STEP = { bedroom: 40, bathroom: 115, livingArea: 75 }
+/** Cleaner pay an hour, ex GST. */
 export const RES_DEEP_PAY = 50
-export const RES_DEEP_PAY_SHARE = 0.73
 /** Oven clean add-on on a deep clean, incl GST. */
 export const RES_OVEN_PRICE = 100
 /** Internal windows add-on by bedrooms, incl GST. */
-export const resWindowsPrice = (beds: number) => (beds >= 5 ? 150 : beds >= 4 ? 110 : beds >= 3 ? 80 : 60)
+export const resWindowsPrice = (beds: number) => (beds >= 5 ? 150 : beds >= 4 ? 135 : beds >= 3 ? 115 : beds >= 2 ? 80 : 60)
+/** The cleaner's paid hours for the internal windows add-on, by bedrooms. */
+export const resWindowsHours = (beds: number) => (beds >= 5 ? 2 : beds >= 4 ? 1.75 : beds >= 3 ? 1.5 : beds >= 2 ? 1 : 0.75)
 /** Carpet steam cleaning add-on on a deep clean, a room, incl GST. */
 export const RES_CARPET_ROOM = 50
 
@@ -67,9 +74,6 @@ export function resCalc(q: Pick<Quote, 'type' | 'every' | 'beds' | 'baths' | 'li
 const homeText = (b: number, ba: number, l: number) => `${b} bed, ${ba} bath, ${l} living`
 type DeepRow = (typeof RES_DEEP_LIST)[number]
 
-/** Paid hours for a deep clean price incl GST, rounded down to the quarter hour so the margin holds. */
-export const deepPaidHours = (price: number) => quarterDown(((price / 1.1) * RES_DEEP_PAY_SHARE) / RES_DEEP_PAY)
-
 /** Deep clean: the price list price (incl GST), with the cleaner's paid hours as the hours. */
 export function deepCalc(q: Pick<Quote, 'beds' | 'baths' | 'living'>, pets: boolean): Calc {
   const beds = Math.max(0, +q.beds || 0), baths = Math.max(0, +q.baths || 0), living = Math.max(0, +q.living || 0)
@@ -86,14 +90,14 @@ export function deepCalc(q: Pick<Quote, 'beds' | 'baths' | 'living'>, pets: bool
     const near = RES_DEEP_LIST.reduce((best, r) => (dist(r) < dist(best) ? r : best))
     const db = beds - near.beds, dba = baths - near.baths, dl = living - near.living
     price = Math.max(0, tens(near.price + db * RES_DEEP_STEP.bedroom + dba * RES_DEEP_STEP.bathroom + dl * RES_DEEP_STEP.livingArea))
-    hours = deepPaidHours(price)
+    hours = deepHours(beds, baths, living)
     const step = (n: number, what: string, each: number) => (n ? `${n > 0 ? '+' : ''}${n} ${what} ${n > 0 ? '+' : '-'}$${Math.abs(n) * each}` : '')
     lines.push(`Not on the price list: from ${homeText(near.beds, near.baths, near.living)} $${near.price}`)
     for (const t of [step(db, 'bed', RES_DEEP_STEP.bedroom), step(dba, 'bath', RES_DEEP_STEP.bathroom), step(dl, 'living', RES_DEEP_STEP.livingArea)]) if (t) lines.push(t)
   }
   if (pets) {
     price = tens(price * RES_PETS_FACTOR)
-    hours = deepPaidHours(price)
+    hours = quarterDown(hours * RES_PETS_FACTOR)
     lines.push('Pets +15%')
   }
   const pay = hours * RES_DEEP_PAY, ex = price / 1.1
