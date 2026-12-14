@@ -51,6 +51,7 @@ export const ADDON_ITEMS: Record<string, string[]> = {
   'internal & external windows': ['Glass cleaned streak-free, inside and out', 'Window frames wiped down, inside and out', 'Window seals wiped and detailed, inside and out', 'Window tracks vacuumed and wiped, inside and out', 'Window sills wiped down, inside and out'],
   'window cleaning': ['Glass cleaned streak-free, inside and out', 'Window frames wiped down, inside and out', 'Window seals wiped and detailed, inside and out', 'Window tracks vacuumed and wiped, inside and out', 'Window sills wiped down, inside and out'],
   'pressure washing': ['Loose debris swept from the area', 'High-pressure clean of the surface', 'Edges and corners detailed', 'Area rinsed and left clean'],
+  'external soft wash': ['Site walked first: vehicles, signage, plants and electrical fittings moved or covered', 'Cobwebs, loose dirt and debris brushed from walls, eaves and soffits', 'Low-pressure soft wash solution applied to external walls, eaves, soffits, fascias and awnings', 'Mould, mildew, algae and built-up grime treated and lifted from the surface', 'All washed surfaces rinsed down with clean water at low pressure', 'Downpipes, external window frames, sills and fixtures rinsed', 'Final walk-around, area left tidy'],
 }
 export const addonItems = (name: string) => ADDON_ITEMS[String(name || '').trim().toLowerCase()] || []
 
