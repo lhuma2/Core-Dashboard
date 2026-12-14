@@ -449,6 +449,15 @@ export const SPEC_METHODS: Record<string, string[]> = {
   "High-pressure clean of the surface",
   "Edges and corners detailed",
   "Area rinsed and left clean"
+ ],
+ "External soft wash": [
+  "Site walked first: vehicles, signage, plants and electrical fittings moved or covered",
+  "Cobwebs, loose dirt and debris brushed from walls, eaves and soffits",
+  "Low-pressure soft wash solution applied to external walls, eaves, soffits, fascias and awnings",
+  "Mould, mildew, algae and built-up grime treated and lifted from the surface",
+  "All washed surfaces rinsed down with clean water at low pressure",
+  "Downpipes, external window frames, sills and fixtures rinsed",
+  "Final walk-around, area left tidy"
  ]
 }
 

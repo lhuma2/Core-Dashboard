@@ -18,7 +18,7 @@ export const RQ: RqDef[] = [
   { id: 'problem', label: 'Something wasn’t right', sub: 'We’ll fix it at the next clean', clean: true, textReq: true, textLabel: 'What wasn’t right?', ph: 'e.g. Bins in consult room 2 weren’t emptied' },
   { id: 'other', label: 'Something else', sub: 'Anything we can help with', site: true, textReq: true, textLabel: 'How can we help?', ph: 'Tell us what you need' },
 ]
-export const RQ_SERVICES = ['Window cleaning', 'Carpet steam clean', 'Pressure washing', 'Vinyl strip and seal', 'Upholstery cleaning', 'Something else']
+export const RQ_SERVICES = ['Window cleaning', 'Carpet steam clean', 'Pressure washing', 'External soft wash', 'Vinyl strip and seal', 'Upholstery cleaning', 'Something else']
 export const rqDef = (k: string) => RQ.find(x => x.id === k)
 
 export const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
