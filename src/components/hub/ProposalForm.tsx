@@ -165,7 +165,7 @@ export function ProposalForm({ initial, presets, leads, clients, requests, today
             const own = (fn: (it: { text: string }[]) => void) => upd(x => { const y = x.addons[ai]; y.items = addItems(y).map(z => ({ text: z.text })); fn(y.items) })
             return (
               <div className="extracard" key={ai}>
-                <div className="sitehead"><strong>Add-on {ai + 1}{nm ? ': ' + nm : ''}</strong><button type="button" className="linkbtn danger" aria-label={'Remove add-on ' + (ai + 1)} onClick={() => upd(x => { x.addons.splice(ai, 1) })}>Remove</button></div>
+                <div className="sitehead"><strong>{a.site ? 'Other site' : 'Add-on'} {ai + 1}{nm ? ': ' + nm : ''}</strong><button type="button" className="linkbtn danger" aria-label={'Remove add-on ' + (ai + 1)} onClick={() => upd(x => { x.addons.splice(ai, 1) })}>Remove</button></div>
                 <div className="ncgrid">
                   <label className="fld half"><span>Service</span>
                     <select value={a.kind} onChange={e => {
@@ -187,8 +187,9 @@ export function ProposalForm({ initial, presets, leads, clients, requests, today
                     </select>
                   </label>
                   {a.kind === 'Custom' && <label className="fld span2"><span>Custom service name</span><input type="text" autoComplete="off" placeholder="e.g. High dusting" value={a.custom} onChange={setA('custom')} /></label>}
-                  <label className="fld span2"><span>Short description (optional)</span><input type="text" autoComplete="off" placeholder={nm && ADD_ADJ[a.freq] ? ADD_ADJ[a.freq] + ' ' + nm.toLowerCase() + ', charged in addition to the regular clean.' : 'Shown under the add-on price'} value={a.desc} onChange={setA('desc')} /></label>
+                  <label className="fld span2"><span>Short description (optional)</span><input type="text" autoComplete="off" placeholder={a.site ? (ADD_ADJ[a.freq] ? ADD_ADJ[a.freq] + ' clean of this site, part of the regular service.' : 'Shown under the site price') : nm && ADD_ADJ[a.freq] ? ADD_ADJ[a.freq] + ' ' + nm.toLowerCase() + ', charged in addition to the regular clean.' : 'Shown under the add-on price'} value={a.desc} onChange={setA('desc')} /></label>
                   <label className="fld half"><span>Price ($, incl GST)</span><input type="text" inputMode="decimal" autoComplete="off" placeholder="e.g. 120" value={a.price} onChange={setA('price')} /></label>
+                  <label className="check span2"><input type="checkbox" checked={!!a.site} onChange={e => { const on = e.target.checked; upd(x => { if (on) x.addons[ai].site = true; else delete x.addons[ai].site }) }} /><span>This is another site in the regular service, not an add-on. Its price is shown on its own line and counted in the monthly total.</span></label>
                 </div>
                 <div className="addsow">
                   <span className="addsowh">What’s included</span>

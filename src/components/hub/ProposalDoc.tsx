@@ -164,9 +164,15 @@ export function ProposalDoc({ d }: { d: PropDocView }) {
         {d.addons.map((a, i) => (
           <div className="paddon" key={i}>
             <div><div className="pkick g">{a.kick}</div><div>{a.desc}</div></div>
-            <div className="pamt"><b>{a.price}</b><span className="gst">Incl. GST</span></div>
+            <div className="pamt">{a.per ? <div className="pamtrow"><b>{a.price}</b><span className="per">{a.per}</span></div> : <b>{a.price}</b>}<span className="gst">Incl. GST</span></div>
           </div>
         ))}
+        {d.monthly && (
+          <div className="paddon" data-testid="prop-monthly">
+            <div><div className="pkick g">Average monthly total</div><div>{d.monthly.desc}</div></div>
+            <div className="pamt"><div className="pamtrow"><b>{d.monthly.price}</b><span className="per">/month</span></div><span className="gst">Incl. GST</span></div>
+          </div>
+        )}
         <div className="pkick g ptoc-h">Next steps</div>
         <div className="pnext">{d.steps.map(s => <div key={s.n}><div className="pstepn">{s.n}</div><h3>{s.t}</h3><p>{s.b}</p></div>)}</div>
         <div className="pfootsig">
