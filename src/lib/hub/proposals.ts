@@ -180,12 +180,12 @@ export const addItems = (a: Addon): { text: string }[] => (a.items ? a.items : (
 export const addLines = (a: Addon) => addItems(a).map(it => tidy(it.text)).filter(Boolean)
 export const addBox = (a: Addon) => ({ heading: addName(a) + (a.site ? ' (' + (ADD_ADJ[a.freq] || '').toLowerCase() + ' clean)' : ' (add-on, ' + (ADD_ADJ[a.freq] || '').toLowerCase() + ')'), items: addLines(a).map(t => ({ text: t })) })
 export const hasSites = (p: Pick<Pf, 'ptype' | 'addons'>) => p.ptype === 'comm' && (p.addons || []).some(a => a.site)
-/** Average monthly price (incl GST) of the regular clean plus any other sites in the service. Add-ons are left out. */
+/** Average monthly price (incl GST) of the regular clean, any other sites in the service and the recurring add-ons. Ad hoc add-ons are left out. */
 export function sitesMonthly(p: Pick<Pf, 'ptype' | 'price' | 'freq' | 'addons'>): number {
   const price = money(p.price)
   if (p.ptype !== 'comm' || !price || !P_FREQ[p.freq]) return 0
   let m = price * P_FREQ[p.freq].perWeek * 52 / 12
-  for (const a of p.addons || []) { const pa = money(a.price), py = EXTRA_PER_YEAR[a.freq] || 0; if (a.site && pa && py) m += pa * py / 12 }
+  for (const a of p.addons || []) { const pa = money(a.price), py = EXTRA_PER_YEAR[a.freq] || 0; if (pa && py) m += pa * py / 12 }
   return Math.round(m * 100) / 100
 }
 export const jobName = (j: Job) => (j.kind === 'Custom' ? tidy(j.custom) : j.kind)
@@ -378,7 +378,11 @@ export function propDoc(p: Pf & { sentAt?: string | null }, today: string, reqCl
     addons: addons.map(a => { const nm = addName(a); return a.site
       ? { kick: nm + ' — ' + ADD_ADJ[a.freq].toLowerCase() + ' clean', desc: tidy(a.desc) || ADD_ADJ[a.freq] + ' clean of this site, part of the regular service.', price: fmt2(money(a.price) || 0), per: '/clean' }
       : { kick: nm + ' — add-on', desc: tidy(a.desc) || ADD_ADJ[a.freq] + ' ' + nm.toLowerCase() + ', charged in addition to the regular clean.', price: fmt2(money(a.price) || 0) } }),
-    monthly: comm && hasSites(p) && sitesMonthly(p) ? { desc: 'The regular cleans across all sites, averaged over the year (' + [F.short.toLowerCase()].concat(addons.filter(a => a.site).map(a => ADD_SHORT[a.freq].toLowerCase())).join(' and ') + '). Invoiced monthly for the cleans done that month.', price: fmt2(sitesMonthly(p)) } : null,
+    monthly: comm && hasSites(p) && sitesMonthly(p) ? (() => {
+      const regular = addons.filter(a => !a.site && EXTRA_PER_YEAR[a.freq] && money(a.price)).map(a => ADD_ADJ[a.freq].toLowerCase() + ' ' + addName(a).toLowerCase())
+      const adhoc = addons.some(a => !a.site && !EXTRA_PER_YEAR[a.freq])
+      return { desc: 'The regular cleans across all sites' + (regular.length ? ', plus ' + regular.join(' and ') : '') + ', averaged over the year. Invoiced monthly for the work done that month.' + (adhoc ? ' Ad hoc work is charged when booked.' : ''), price: fmt2(sitesMonthly(p)) }
+    })() : null,
     steps: (comm ? [['Confirm', 'Reply to confirm you are happy with this proposal.'], ['Agreement & compliance', 'We issue your service agreement and compliance pack, and agree a start date.'], ['First clean', 'Your first clean is booked and your portal is set up.']]
       : reqClient ? [['Accept', 'Accept online. Your current agreement with us covers these works, so there’s nothing new to sign.'], ['Booked', 'We lock in the date and it shows in your client portal.'], ['The works', 'We complete the works and walk you through the result.']]
         : [['Confirm', 'Reply to confirm you are happy with this proposal.'], ['Works agreement', 'We send a short works agreement to sign and lock in the date.'], ['The works', 'We complete the works and walk you through the result.']]).map((x, i) => ({ n: String(i + 1), t: x[0], b: x[1] })),
@@ -572,7 +576,7 @@ export function partsFromProp(d: Pick<Agr, 'start' | 'termMonths'>, p: PropSnap,
   out.push({ k: 'Initial term', v: (d.termMonths || 12) + ' months' + (end ? ' (to ' + dLong(end) + ')' : '') + ', then rolling until ended under clause 14' })
   out.push({ k: 'Service fee', v: fmt2(price) + ' per clean incl GST (' + fmt2(price / 1.1) + ' ex GST)' })
   for (const a of p.addons || []) { const nm = addName(a), pa = money(a.price) || 0; if (nm) out.push(a.site ? { k: 'Additional site: ' + nm, v: ADD_ADJ[a.freq] + ' clean, ' + fmt2(pa) + ' incl GST per clean (' + fmt2(pa / 1.1) + ' ex GST)' } : { k: 'Add-on: ' + nm, v: ADD_ADJ[a.freq] + ', ' + fmt2(pa) + ' incl GST each time' }) }
-  if (p.ptype === 'comm' && (p.addons || []).some(a => a.site)) { const m = sitesMonthly(p); if (m) out.push({ k: 'Average monthly fee', v: fmt2(m) + ' incl GST, all sites (invoiced monthly for the cleans done)' }) }
+  if (p.ptype === 'comm' && (p.addons || []).some(a => a.site)) { const m = sitesMonthly(p); if (m) out.push({ k: 'Average monthly fee', v: fmt2(m) + ' incl GST, all sites and regular add-ons (invoiced monthly for the work done)' }) }
   out.push({ k: 'Payment terms', v: 'Invoiced monthly, due within 14 days' + (det.po ? '. Purchase order ' + det.po : '') })
   if (det.accounts) out.push({ k: 'Invoices sent to', v: det.accounts })
   out.push({ k: 'Accepted proposal', v: p.ref + (p.acceptedAt ? ', accepted ' + dLong(p.acceptedAt) : '') })
