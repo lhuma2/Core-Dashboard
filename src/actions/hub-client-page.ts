@@ -343,3 +343,48 @@ export async function cancelOneOff(id: string): Promise<R> {
   refresh()
   return { ok: true, toast: `Cancelled the one-off clean${where} on ${longDate(date)}. It’s off the timetable and the cleaners’ jobs.` }
 }
+
+/** Change a booked one-off clean (day, times, price, cleaner cost, note) before it starts. */
+export async function editOneOff(id: string, d: OneOffForm): Promise<R> {
+  const g = await gate(); if ('error' in g) return fail(g.error)
+  if (!uuid(id)) return fail('That clean was cancelled. Refresh the page.')
+  const { data: x, error } = await g.db.from('one_offs').select('id, client_id, service_id, clean_date, note').eq('id', id).maybeSingle()
+  if (error) return fail(NO_DB)
+  if (!x) return fail('That clean was cancelled. Refresh the page.')
+  const today = brisbaneToday()
+  const was = String(x.clean_date).slice(0, 10)
+  if (was < today) return fail('That clean has already happened, so it can’t be changed.')
+  const { data: run, error: rErr } = await g.db.from('jobs').select('id').eq('service_id', x.service_id).eq('clean_date', was).not('started_at', 'is', null).limit(1)
+  if (rErr) return fail(NO_DB)
+  if ((run || []).length) return fail('The cleaner has already started this clean, so it can’t be changed.')
+  const o = await getService(g.db, x.service_id); if ('error' in o) return fail(o.error!)
+  const cq = await getClient(g.db, o.s.client_id); if ('error' in cq) return fail(cq.error!)
+  const { s, site } = o, c = cq.c
+  const date = String(d.date || ''), start = String(d.start || ''), finish = String(d.finish || '')
+  if (!ISO.test(date)) return fail('Choose the day for the clean.')
+  if (date < today) return fail('That day has already passed. Choose today or later.')
+  if (!HM.test(start)) return fail('Add a start time.')
+  if (finish && !HM.test(finish)) return fail('The finish time isn’t valid.')
+  if (finish && finish <= start) return fail('The finish time must be after the start time.')
+  const pr = money(d.price), co = money(d.cost)
+  if (!pr) return fail('Enter the client price as a dollar amount, e.g. 180.')
+  if (!co) return fail('Enter your cleaner cost as a dollar amount, e.g. 120.')
+  if (pr <= co) return fail(`The client price (${fmt$(pr)}) is not more than your cleaner cost (${fmt$(co)}). Check the two prices.`)
+  if (pr >= 100000 || co >= 100000) return fail('Check the two prices. They look too big.')
+  const note = tidy(d.note)
+  if (note.length > 300) return fail('Keep the note under 300 characters.')
+  const d10 = (v: any) => (v ? String(v).slice(0, 10) : null)
+  const where = site ? ` at ${site.site_name}` : ''
+  if (date !== was) {
+    if (offOn({ status: c.status, paused_from: d10(c.paused_from), resume_on: d10(c.resume_on), ended_on: d10(c.ended_on) }, date))
+      return fail(`${c.business_name} is ${c.status === 'ended' ? 'ended' : 'paused'} on ${longDate(date)}. ${c.status === 'ended' ? 'Reactivate them first, or choose an earlier day.' : 'Choose another day, or resume them first.'}`)
+    const first = d10(s.first_clean)
+    const regular = (s.days || []).includes(CAL_DOW[isoDow(date)]) && !(first && date < first) && onCadence({ every: s.every, anchor: d10(s.anchor), first }, date)
+    if (regular) return fail(`They already have their regular clean${where} on ${longDate(date)}. Choose another day.`)
+  }
+  const { error: uErr } = await g.db.from('one_offs').update({ clean_date: date, start_time: start, finish_time: finish || null, price: pr, cost: co, note: note || 'One-off clean' }).eq('id', id)
+  if (uErr) return fail(/duplicate|unique/i.test(String(uErr.message)) ? `There’s already a one-off clean${where} on ${longDate(date)}. Choose another day.` : NO_DB)
+  await log(g.db, c.id, `One-off clean${where} changed: ${dShort(date)} at ${t12(start)}, ${fmt$(pr)} ex GST (cleaner ${fmt$(co)})${note && note !== 'One-off clean' ? '. ' + note : ''}.`)
+  refresh()
+  return { ok: true, toast: `Saved the one-off clean${where} on ${longDate(date)}.` }
+}

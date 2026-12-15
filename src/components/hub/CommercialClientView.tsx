@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Back, Plus } from './icons'
 import {
   saveClientDetails, saveService, toggleServiceCleaner, cleanersToast, saveServiceAccess, setAddonDue, removeAddon, addAddon,
-  pauseClient, endClient, resumeClient, reactivateClient, bookOneOff, cancelOneOff,
+  pauseClient, endClient, resumeClient, reactivateClient, bookOneOff, cancelOneOff, editOneOff,
 } from '@/actions/hub-client-page'
 import { DAYS, STATES, EVERY_OPTS, EXTRA_KINDS, EXTRA_FREQS, svcMoney, extraMoney, fmt$, time12, type NcSvc, type NcExtra } from '@/lib/hub/new-client'
 import { currentStatus, cleansPerMonth, freqText } from '@/lib/hub/figures'
@@ -69,6 +69,9 @@ export function CommercialClientView({ c, cleaners, problems, history, stats, to
   const oneOffClient = c.services.length > 0 && c.services.every(s => !s.days.length)
   const booked = c.services.flatMap(s => s.oneOffs).filter(x => x.date >= today).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
   const nextOne = booked[0]
+  // a site with only one-off cleans, all of them done: folded away at the bottom once its last clean has passed
+  const finished = (sv: CpService) => c.multi && c.services.length > 1 && !sv.days.length && sv.oneOffs.every(x => x.date < today) && (sv.oneOffs.length > 0 || (!!sv.first && sv.first < today))
+  const doneSites = c.services.filter(finished)
   const statusText = st === 'paused'
     ? (c.paused_from && c.paused_from > today ? 'Pausing from ' : 'Paused from ') + dLong(c.paused_from) + (c.resume_on ? '. Cleans restart ' + dLong(c.resume_on) + ' by themselves.' : '. No restart date yet.') + (c.reason ? ' Reason: ' + c.reason + '.' : '')
     : st === 'ended' ? 'Ended. ' + ((c.ended_on || '') >= today ? 'Last clean will be ' : 'Last clean was ') + dLong(c.ended_on) + '.' + (c.reason ? ' Reason: ' + c.reason + '.' : '') : ''
@@ -80,7 +83,7 @@ export function CommercialClientView({ c, cleaners, problems, history, stats, to
     const siteAddr = c.multi ? [sv.siteStreet, [sv.siteSuburb, sv.sitePostcode].filter(Boolean).join(' ')].filter(Boolean).join(', ') : ''
     const editKey = 'svc:' + i, accKey = 'acc:' + i, addKey = 'add:' + i, oneKey = 'one:' + i
     const editing = edit === editKey, accEditing = edit === accKey, adding = edit === addKey, picking = pick === i, booking = edit === oneKey
-    const oneMoney = booking ? svcMoney({ days: {}, every: 'weekly', cost: d.cost, price: d.price } as NcSvc, true) : null
+    const oneMoney = booking || (edit || '').startsWith('eone:') ? svcMoney({ days: {}, every: 'weekly', cost: d.cost, price: d.price } as NcSvc, true) : null
     const upcoming = sv.oneOffs.filter(x => x.date >= today), past = sv.oneOffs.filter(x => x.date < today).reverse()
     const onceOnly = !sv.days.length
     // a one-off-only site setting up regular cleans picks a fresh first clean date
@@ -93,6 +96,22 @@ export function CommercialClientView({ c, cleaners, problems, history, stats, to
     const mine = ids.map(id => cleaners.find(t => t.id === id)).filter((t): t is CpCleaner => !!t)
     const sowN = sv.sow.reduce((t, h) => t + h.items.length, 0)
     const setItems = (fn: (l: string[]) => string[]) => { setD(x => ({ ...x, items: fn([...(x.items || [])]) })); setErr('') }
+    const oneForm = (label: string, saveLabel: string, save: (f: { date: string; start: string; finish: string; price: string; cost: string; note: string }) => Promise<R>) => (
+            <div className="extracard" role="form" aria-label={label}>
+              <div className="ncgrid">
+                <label className="fld half"><span>Clean date</span><input type="date" min={today} value={d.date} onChange={set('date')} /></label>
+                <label className="fld half"><span>Start time</span><input type="time" value={d.start} onChange={set('start')} /></label>
+                <label className="fld half"><span>Finish time (optional)</span><input type="time" value={d.finish} onChange={set('finish')} /></label>
+                <label className="fld half"><span>Client price ($, ex GST)</span><input type="text" inputMode="decimal" autoComplete="off" placeholder="e.g. 180" value={d.price} onChange={set('price')} /></label>
+                <label className="fld half"><span>Total cleaner cost ($)</span><input type="text" inputMode="decimal" autoComplete="off" placeholder="e.g. 120" value={d.cost} onChange={set('cost')} /></label>
+                <label className="fld span2"><span>Note for you (optional)</span><input type="text" autoComplete="off" maxLength={300} placeholder="e.g. Deep clean before the open day" value={d.note} onChange={set('note')} /></label>
+              </div>
+              {oneMoney && <p className={oneMoney.cls}>{oneMoney.text}</p>}
+              <p className="nchint">{mine.length ? 'It goes on the timetable and shows in the assigned cleaners’ app on the day.' : 'It goes on the timetable. Assign a cleaner below so someone sees it in their app.'}</p>
+              {errP}
+              {btns(saveLabel, () => run(() => save({ date: d.date, start: d.start, finish: d.finish, price: d.price, cost: d.cost, note: d.note })))}
+            </div>
+    )
 
     return (
       <section className="addcard cpcard" key={sv.id} aria-label={title}>
@@ -156,6 +175,7 @@ export function CommercialClientView({ c, cleaners, problems, history, stats, to
           <h3 className="cpsh">One-off cleans</h3>
           {upcoming.map(x => {
             const confirming = delX === 'one:' + x.id
+            if (edit === 'eone:' + x.id) return <Fragment key={x.id}>{oneForm('Change the one-off clean on ' + longDate(x.date), 'Save changes', f => editOneOff(x.id, f))}</Fragment>
             return (
               <div className="cpx" key={x.id}>
                 <span className="cpxm"><strong>{longDate(x.date)}</strong>
@@ -163,7 +183,7 @@ export function CommercialClientView({ c, cleaners, problems, history, stats, to
                   {x.note && x.note !== 'One-off clean' && <span className="cpxdue">{x.note}</span>}
                 </span>
                 {x.started ? <span className="cpxdue">Started</span> : !confirming
-                  ? <span className="cpxbtns"><button type="button" className="linkbtn danger" onClick={() => { setDelX('one:' + x.id); close(); setPick(null) }} aria-label={'Cancel the one-off clean on ' + longDate(x.date)}>Cancel clean</button></span>
+                  ? <span className="cpxbtns"><button type="button" className="linkbtn" onClick={() => open('eone:' + x.id, { date: x.date, start: x.start, finish: x.finish, price: x.price ? String(x.price) : '', cost: x.cost ? String(x.cost) : '', note: x.note === 'One-off clean' ? '' : x.note })} aria-label={'Change the one-off clean on ' + longDate(x.date)}>Edit</button><button type="button" className="linkbtn danger" onClick={() => { setDelX('one:' + x.id); close(); setPick(null) }} aria-label={'Cancel the one-off clean on ' + longDate(x.date)}>Cancel clean</button></span>
                   : <span className="cpbtns"><button type="button" className="btn call dangerfill" disabled={busy} onClick={() => run(() => cancelOneOff(x.id))}>Yes, cancel it</button><button type="button" className="btn log" onClick={() => setDelX(null)}>Keep</button></span>}
               </div>
             )
@@ -171,20 +191,7 @@ export function CommercialClientView({ c, cleaners, problems, history, stats, to
           {!upcoming.length && !booking && <p className="cpnone">None booked.</p>}
           {past.length > 0 && <p className="cpnone">{'Past: ' + past.slice(0, 3).map(x => dShort(x.date)).join(', ') + (past.length > 3 ? ` and ${past.length - 3} more` : '') + '.'}</p>}
           {booking ? (
-            <div className="extracard" role="form" aria-label="Book a one-off clean">
-              <div className="ncgrid">
-                <label className="fld half"><span>Clean date</span><input type="date" min={today} value={d.date} onChange={set('date')} /></label>
-                <label className="fld half"><span>Start time</span><input type="time" value={d.start} onChange={set('start')} /></label>
-                <label className="fld half"><span>Finish time (optional)</span><input type="time" value={d.finish} onChange={set('finish')} /></label>
-                <label className="fld half"><span>Client price ($, ex GST)</span><input type="text" inputMode="decimal" autoComplete="off" placeholder="e.g. 180" value={d.price} onChange={set('price')} /></label>
-                <label className="fld half"><span>Total cleaner cost ($)</span><input type="text" inputMode="decimal" autoComplete="off" placeholder="e.g. 120" value={d.cost} onChange={set('cost')} /></label>
-                <label className="fld span2"><span>Note for you (optional)</span><input type="text" autoComplete="off" maxLength={300} placeholder="e.g. Deep clean before the open day" value={d.note} onChange={set('note')} /></label>
-              </div>
-              {oneMoney && <p className={oneMoney.cls}>{oneMoney.text}</p>}
-              <p className="nchint">{mine.length ? 'It goes on the timetable and shows in the assigned cleaners’ app on the day.' : 'It goes on the timetable. Assign a cleaner below so someone sees it in their app.'}</p>
-              {errP}
-              {btns('Book clean', () => run(() => bookOneOff(sv.id, { date: d.date, start: d.start, finish: d.finish, price: d.price, cost: d.cost, note: d.note })))}
-            </div>
+            oneForm('Book a one-off clean', 'Book clean', f => bookOneOff(sv.id, f))
           ) : (
             <button type="button" className="btn log addsite" onClick={() => open(oneKey, { date: '', start: sv.start || '', finish: sv.finish || '', price: sv.price ? String(sv.price) : '', cost: sv.cost ? String(sv.cost) : '', note: '' })}><Plus />Book a one-off clean</button>
           )}
@@ -397,7 +404,14 @@ export function CommercialClientView({ c, cleaners, problems, history, stats, to
         )}
       </section>
 
-      {c.services.map(serviceCard)}
+      {c.services.map((sv, i) => finished(sv) ? null : serviceCard(sv, i))}
+      {doneSites.length > 0 && (
+        <details className="cpdone">
+          <summary>{`Finished one-off sites (${doneSites.length})`}</summary>
+          <p className="cpnone">One-off sites whose cleans are all done. They stay here for the record.</p>
+          {c.services.map((sv, i) => finished(sv) ? serviceCard(sv, i) : null)}
+        </details>
+      )}
       {!c.services.length && <section className="addcard cpcard"><h2 className="nch">Service details</h2><p className="cpnone">No cleans set up for this client yet.</p></section>}
 
       {photos}
