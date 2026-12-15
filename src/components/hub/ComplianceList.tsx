@@ -177,7 +177,7 @@ export function ComplianceList({ saved }: { saved: { id: string; name: string; i
       )}
       {job !== null && (
         <div className="selbar" data-testid="swms-bar">
-          <span className="selcount">{swIds.length === 0 ? 'Tick the SWMS to include' : `${swIds.length} SWMS${job ? ' for ' + jobName : ''}`}</span>
+          <span className="selcount">{swIds.length === 0 ? 'Tick the SWMS to include' : job === 'all' && swIds.length === swmsJob('all')?.ids.length ? `All ${swIds.length} SWMS` : `${swIds.length} SWMS${job && job !== 'all' ? ' for ' + jobName : ''}`}</span>
           <button type="button" className="btn log" onClick={() => { setJob(null); setSw({}) }}>Clear</button>
           {swIds.length
             ? <a className="btn call" href={packHref} download={swmsPackName(job)}>Download as one PDF</a>

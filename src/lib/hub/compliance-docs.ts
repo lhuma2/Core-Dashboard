@@ -39,9 +39,11 @@ export function publicDoc(slug: string): ComplianceDoc | undefined {
 }
 
 /** SWMS by type of clean: picking a type ticks these in the Compliance pack, ready to download as one PDF. Every
- *  type gets the general chemical, manual handling and slip SWMS (002, 003, 004) as well as its own. */
+ *  type gets the general chemical, manual handling and slip SWMS (002, 003, 004) as well as its own. "All SWMS" is
+ *  every statement in one document. */
 const BASE_SWMS = ['SWMS 002', 'SWMS 003', 'SWMS 004']
 export const SWMS_JOBS: { key: string; name: string; label: string; ids: string[] }[] = [
+  { key: 'all', name: 'All SWMS', label: 'Complete set', ids: ids(d => d.group === 0) },
   { key: 'office', name: 'Office', label: 'Office cleaning', ids: ['SWMS 001', ...BASE_SWMS] },
   { key: 'clinic', name: 'Medical clinic', label: 'Medical clinic cleaning', ids: ['SWMS 001', ...BASE_SWMS, 'SWMS 006'] },
   { key: 'post-construction', name: 'Post-construction', label: 'Post-construction cleaning', ids: [...BASE_SWMS, 'SWMS 007', 'SWMS 012'] },
