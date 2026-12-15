@@ -3,7 +3,7 @@ import 'server-only'
 import React from 'react'
 import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from '@react-pdf/renderer'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
-import type { ComplianceDoc } from './compliance-docs'
+import { COMPLIANCE_DOCS, isSwms, type ComplianceDoc } from './compliance-docs'
 
 // Compliance documents as A4 PDFs, laid out like the hub's document view. The certificates of currency and ABN
 // printout are their original PDFs, put in as they are.
@@ -74,13 +74,18 @@ export async function compliancePdf(docs: ComplianceDoc[]): Promise<Buffer> {
   const logo = await asset('hub-logo-white.png')
   const out = await PDFDocument.create()
   for (const d of docs) {
+    if (d.combined) {   // "All SWMS": every SWMS behind a contents page
+      const src = await PDFDocument.load(await swmsPackPdf(COMPLIANCE_DOCS.filter(isSwms), 'Complete set'))
+      ;(await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p))
+      continue
+    }
     const orig = await originalPdf(d)
     const src = await PDFDocument.load(orig || await renderToBuffer(<Document title={`${d.code} ${d.title}`} author="Core Cleaning"><DocPages d={d} logo={logo} /></Document>))
     if (!orig) await stampPages(src, d.code)
     const pages = await out.copyPages(src, src.getPageIndices())
     pages.forEach(p => out.addPage(p))
   }
-  out.setTitle(docs.length === 1 ? `${docs[0].code} ${docs[0].title}` : 'Core Cleaning compliance documents')
+  out.setTitle(docs.length === 1 ? (docs[0].combined ? 'Core Cleaning Safe Work Method Statements - Complete set' : `${docs[0].code} ${docs[0].title}`) : 'Core Cleaning compliance documents')
   out.setAuthor('Core Cleaning')
   return Buffer.from(await out.save())
 }

@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Chev, Close } from './icons'
 import { saveSet, removeSet, shareLink, emailDocs } from '@/actions/hub-compliance'
-import { COMPLIANCE_DOCS, DOC_GROUPS, GROUP_ORDER, QUICK_SETS, SWMS_JOBS, docSlug, swmsJob, swmsPackName } from '@/lib/hub/compliance-docs'
+import { COMPLIANCE_DOCS, DOC_GROUPS, GROUP_ORDER, QUICK_SETS, SWMS_JOBS, docSlug, isSwms, swmsJob, swmsPackName } from '@/lib/hub/compliance-docs'
 
 const NO_DB = 'Couldn’t reach the hub. Check your connection and try again.'
 const Tick = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>
@@ -96,7 +96,7 @@ export function ComplianceList({ saved }: { saved: { id: string; name: string; i
   // SWMS for a type of clean: picking a type ticks its SWMS, ready to download as one PDF (SWMS only)
   const [job, setJob] = useState<string | null>(null)
   const [sw, setSw] = useState<Record<string, boolean>>({})
-  const swIds = COMPLIANCE_DOCS.filter(d => d.group === 0 && sw[d.id]).map(d => d.id)
+  const swIds = COMPLIANCE_DOCS.filter(d => isSwms(d) && sw[d.id]).map(d => d.id)
   const jobName = job ? swmsJob(job)?.name || 'your selection' : ''
   const packHref = `/hub/compliance/swms-pack/pdf?job=${encodeURIComponent(job || '')}&ids=${swIds.map(docSlug).join(',')}`
   const pickJob = (key: string) => {
@@ -136,7 +136,7 @@ export function ComplianceList({ saved }: { saved: { id: string; name: string; i
           <section className="cgroup" key={gi} aria-label={DOC_GROUPS[gi]}>
             <h2 className="cgh">{DOC_GROUPS[gi]} <span className="ccount">{docs.length}</span></h2>
             <div className="list">
-              {docs.map(d => job !== null && gi === 0 ? (
+              {docs.map(d => job !== null && isSwms(d) ? (
                 <button key={d.id} type="button" className="drow" aria-pressed={!!sw[d.id]} onClick={() => setSw(p => { const n = { ...p }; if (n[d.id]) delete n[d.id]; else n[d.id] = true; return n })}>
                   <span className={sw[d.id] ? 'box on' : 'box'} aria-hidden="true"><Tick /></span>
                   <span className="dcode">{d.code}</span><span className="dtitle">{d.title}</span><Chev />
