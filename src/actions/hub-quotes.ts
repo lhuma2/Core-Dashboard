@@ -53,6 +53,17 @@ function siteUrl(): string {
 
 const esc = (v: string) => v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
+/** The price part of the quote email. With add-ons it lists the clean and each add-on, then the total, so the client sees the whole price. */
+function quotePriceHtml(d: ReturnType<typeof quoteDoc>, revised: boolean): string {
+  const lead = `${revised ? 'Here is your updated quote' : 'Thanks for asking us to quote'}. ${esc(d.typeLabel)}, ${esc(d.freqLine.charAt(0).toLowerCase() + d.freqLine.slice(1))}`
+  if (d.only || !d.addons.length) return `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">${lead}: <strong>${esc(d.price)}${d.per ? ' ' + d.per : ''} incl GST</strong>.</p>`
+  const row = (name: string, sub: string, price: string) => `<tr><td style="padding:7px 0;border-bottom:1px solid #e6ece9;font-size:14px;line-height:1.4">${esc(name)}${sub ? `<br><span style="font-size:12px;color:#5d6b65">${esc(sub)}</span>` : ''}</td><td style="padding:7px 0 7px 12px;border-bottom:1px solid #e6ece9;font-size:14px;text-align:right;white-space:nowrap;vertical-align:top">${esc(price)}</td></tr>`
+  const rows = [row(d.priceKick, d.homeLine, d.price + (d.per ? ' ' + d.per : '')), ...d.addons.map(a => row(a.name, a.desc, a.price))].join('')
+  return `<p style="margin:0 0 10px;font-size:15px;line-height:1.5">${revised ? 'Here is your updated quote' : 'Thanks for asking us to quote'}. Here is the breakdown, all prices incl GST:</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:0 0 10px">${rows}</table>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.5"><strong>${esc(d.totalLine)}</strong>.</p>`
+}
+
 function quoteEmail(q: Quote, link: string, revised: boolean, today: string): string {
   const d = quoteDoc(q, today)
   const first = esc((q.name || '').trim().split(/\s+/)[0] || 'there')
@@ -60,7 +71,7 @@ function quoteEmail(q: Quote, link: string, revised: boolean, today: string): st
   <div style="background:#00250e;color:#fff;padding:18px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:700">Core Cleaning</div>
   <div style="border:1px solid #d5dfda;border-top:0;border-radius:0 0 10px 10px;padding:22px 20px">
     <p style="margin:0 0 12px;font-size:16px">Hi ${first},</p>
-    <p style="margin:0 0 12px;font-size:15px;line-height:1.5">${revised ? 'Here is your updated quote' : 'Thanks for asking us to quote'}. ${esc(d.typeLabel)}, ${esc(d.freqLine.charAt(0).toLowerCase() + d.freqLine.slice(1))}: <strong>${esc(d.price)}${d.per ? ' ' + d.per : ''} incl GST</strong>.</p>
+    ${quotePriceHtml(d, revised)}
     <p style="margin:0 0 20px;font-size:15px;line-height:1.5">You can read the full quote, and accept it, ask for changes or decline it, here:</p>
     <p style="margin:0 0 24px"><a href="${link}" style="background:#0f7a5a;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;display:inline-block">View your quote ${esc(q.ref)}</a></p>
     <p style="margin:0 0 6px;font-size:13px;color:#5d6b65">The quote is valid until ${esc(d.validTo)}.</p>
