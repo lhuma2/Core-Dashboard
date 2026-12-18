@@ -121,7 +121,7 @@ export function HomeView({ h, history, docs, cleaners, quotes, today, from, phot
           <div><dt>{h.kind === 'oneoff' ? 'Date' : 'First clean'}</dt><dd>{h.first_clean ? dLong(h.first_clean) : 'Not set'}</dd></div>
           <div><dt>Client price</dt><dd>{h.price > 0 ? cash2(h.price) + ' ' + gst : 'Not set'}</dd></div>
           <div><dt>Cleaner cost</dt><dd>{h.cost > 0 ? cash2(h.cost) : 'Not set'}</dd></div>
-          {h.windows_price ? <div><dt>Windows add-on</dt><dd>{cash2(h.windows_price)} incl GST{h.kind === 'oneoff' ? '' : ', ' + ({ each: 'every clean', monthly: 'once a month', quarterly: 'every 3 months', once: 'once only', adhoc: 'ad hoc, only when asked' } as Record<string, string>)[h.windows_freq || 'monthly']}</dd></div> : null}
+          {h.windows_price ? <div><dt>Windows add-on</dt><dd>{cash2(h.windows_price)} incl GST{h.kind === 'oneoff' ? '' : ', ' + ({ each: 'every clean', monthly: 'once a month', quarterly: 'every 3 months', once: 'once only' } as Record<string, string>)[h.windows_freq || 'monthly']}</dd></div> : null}
         </dl>
         {ml && <p className={ml.cls}>{ml.text}</p>}
         {!finished && <>

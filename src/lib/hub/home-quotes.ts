@@ -34,7 +34,9 @@ export interface QuoteBody {
   type: QType; every: QEvery; beds: number; baths: number; living: number
   start: string; hours: string; price: string; priceFromWeb: boolean; notes: string
   scope: Box[]
-  windows: { on: boolean; price: string; detail: string; items: Task[]; fromWeb: boolean; webPrice: string; freq: WinFreq }
+  windows: { on: boolean; price: string; detail: string; items: Task[]; fromWeb: boolean; webPrice: string; freq: WinFreq
+    /** Stored only: ad hoc windows are saved unticked with this set, so accepting books no windows on the client card. quoteOf ticks them again. */
+    adhoc?: boolean }
   carpet: { on: boolean; items: Task[]; price: string; rooms: string; halls: string; fromWeb: boolean; webPrice: string }
   /** End of Lease only: rooms from the form and the add-ons. */
   eol?: EolBody
@@ -468,7 +470,13 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
 
 // ── database row ⇄ quote ──────────────────────────────────────
 const BODY_KEYS: (keyof QuoteBody)[] = ['region', 'street', 'suburb', 'postcode', 'heading', 'intro', 'type', 'every', 'beds', 'baths', 'living', 'start', 'hours', 'price', 'priceFromWeb', 'notes', 'scope', 'windows', 'carpet', 'eol', 'extras', 'tv', 'calc', 'forHome', 'ndis']
-export function bodyOf(q: QuoteBody): QuoteBody { const o: any = {}; for (const k of BODY_KEYS) if ((q as any)[k] !== undefined) o[k] = (q as any)[k]; return o }
+export function bodyOf(q: QuoteBody): QuoteBody {
+  const o: any = {}; for (const k of BODY_KEYS) if ((q as any)[k] !== undefined) o[k] = (q as any)[k]
+  if (o.windows) { const { adhoc: _a, ...w } = o.windows; o.windows = w }
+  // Ad hoc windows: saved unticked so accepting puts no windows on the client card or cleaner schedule (charged when asked).
+  if (o.windows && o.windows.on && o.windows.freq === 'adhoc' && o.every !== 'oneoff') o.windows = { ...o.windows, on: false, adhoc: true }
+  return o
+}
 
 export interface QuoteRow {
   id: string; division?: 'res' | 'eol'; ref: string; code: string; source: 'website' | 'manual'; status: QStatus; name: string; email: string | null; phone: string | null
@@ -477,11 +485,12 @@ export interface QuoteRow {
 }
 export const QUOTE_COLS = 'id, division, ref, code, source, status, name, email, phone, body, request, created_on, sent_to, sent_at, changed_at, change_note, declined_at, decline_reason, accepted_at, accepted_by, home_id'
 const d10 = (v: string | null) => (v ? String(v).slice(0, 10) : null)
+const winOf = (w: QuoteBody['windows']): QuoteBody['windows'] => { const { adhoc, ...rest } = w; return adhoc ? { ...rest, on: true, freq: 'adhoc' } : rest }
 export function quoteOf(r: QuoteRow): Quote {
   const blank = blankQuote(d10(r.created_on) || '')
   const b = { ...bodyOf(blank), ...(r.body || {}) } as QuoteBody
   return {
-    ...b, windows: { ...blank.windows, ...(b.windows || {}) }, carpet: { ...blank.carpet, ...(b.carpet || {}) },
+    ...b, windows: winOf({ ...blank.windows, ...(b.windows || {}) }), carpet: { ...blank.carpet, ...(b.carpet || {}) },
     eol: b.type === 'eol' ? { kitchens: 1, garage: 0, balcony: 0, ...(b.eol || {}), adds: eolAdds(b.eol?.adds) } : undefined,
     id: r.id, division: r.division === 'eol' ? 'eol' : 'res', ref: r.ref, code: r.code, status: r.status, source: r.source, created: d10(r.created_on) || '', req: r.request || {},
     name: r.name || '', email: r.email || '', phone: r.phone || '',
