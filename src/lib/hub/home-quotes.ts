@@ -14,7 +14,7 @@ function brisbaneDay(ts?: string): string | undefined { if (!ts) return undefine
 export type QType = 'deep' | 'general' | 'eol'
 export type QEvery = 'oneoff' | 'weekly' | 'fortnightly' | 'monthly'
 export type QStatus = 'draft' | 'sent' | 'changes' | 'accepted' | 'declined'
-export type WinFreq = 'each' | 'monthly' | 'quarterly' | 'once'
+export type WinFreq = 'each' | 'monthly' | 'quarterly' | 'once' | 'adhoc'
 export interface Task { text: string }
 export interface Box { heading: string; items: Task[] }
 
@@ -34,7 +34,9 @@ export interface QuoteBody {
   type: QType; every: QEvery; beds: number; baths: number; living: number
   start: string; hours: string; price: string; priceFromWeb: boolean; notes: string
   scope: Box[]
-  windows: { on: boolean; price: string; detail: string; items: Task[]; fromWeb: boolean; webPrice: string; freq: WinFreq }
+  windows: { on: boolean; price: string; detail: string; items: Task[]; fromWeb: boolean; webPrice: string; freq: WinFreq
+    /** Stored only: ad hoc windows are saved unticked with this set, so accepting books no windows on the client card. quoteOf ticks them again. */
+    adhoc?: boolean }
   carpet: { on: boolean; items: Task[]; price: string; rooms: string; halls: string; fromWeb: boolean; webPrice: string }
   /** End of Lease only: rooms from the form and the add-ons. */
   eol?: EolBody
@@ -241,10 +243,13 @@ export function blankQuote(today: string): Quote {
 export const Q_EVERY: Record<QEvery, string> = { oneoff: 'One-off', weekly: 'Every week', fortnightly: 'Every fortnight', monthly: 'Once a month' }
 export const Q_TYPE: Record<QType, string> = { deep: 'Deep-Clean', general: 'General Maintenance', eol: 'End of Lease' }
 export const Q_STATE: Record<QStatus, [string, string]> = { draft: ['To send', 'tag draft'], sent: ['Sent', 'tag sent'], changes: ['Wants changes', 'tag warn'], accepted: ['Accepted', 'tag wt'], declined: ['Declined', 'tag draft'] }
-export const Q_WINF: Record<WinFreq, string> = { each: 'every clean', monthly: 'once a month', quarterly: 'every 3 months', once: 'once only, on the first clean' }
-export const Q_WINF_OPTS: { v: WinFreq; label: string }[] = [{ v: 'each', label: 'Every clean' }, { v: 'monthly', label: 'Once a month' }, { v: 'quarterly', label: 'Every 3 months' }, { v: 'once', label: 'Once only (first clean)' }]
+export const Q_WINF: Record<WinFreq, string> = { each: 'every clean', monthly: 'once a month', quarterly: 'every 3 months', once: 'once only, on the first clean', adhoc: 'ad hoc, only when you ask for them' }
+export const Q_WINF_OPTS: { v: WinFreq; label: string }[] = [{ v: 'each', label: 'Every clean' }, { v: 'monthly', label: 'Once a month' }, { v: 'quarterly', label: 'Every 3 months' }, { v: 'once', label: 'Once only (first clean)' }, { v: 'adhoc', label: 'Ad hoc (only when asked)' }]
 export const EVERY_OPTS: { v: QEvery; label: string }[] = [{ v: 'oneoff', label: 'One-off' }, { v: 'weekly', label: 'Every week' }, { v: 'fortnightly', label: 'Every fortnight' }, { v: 'monthly', label: 'Once a month' }]
 export const DECLINE_REASONS = ['Price', 'Found another cleaner', 'No longer needed', 'Other'] as const
+
+/** Windows charged only when the client asks (a regular clean set to ad hoc): never part of a clean's price. */
+export const winAdhoc = (q: { every?: QEvery; windows: { freq?: WinFreq } }) => q.every !== 'oneoff' && q.windows.freq === 'adhoc'
 
 /** The price page's total line. One-off: everything together. Regular: depends on how often windows are charged. */
 export function qTotalLine(every: QEvery, b: number, w: number, c: number, wf?: WinFreq, x = 0): string {
@@ -253,6 +258,7 @@ export function qTotalLine(every: QEvery, b: number, w: number, c: number, wf?: 
   if (!w) return 'Total: ' + cash2(b) + ' incl GST per clean'
   if (wf === 'each') return 'Total: ' + cash2(b + w) + ' incl GST per clean, windows included'
   if (wf === 'once') return 'First clean total: ' + cash2(b + w) + ' incl GST, then ' + cash2(b) + ' per clean'
+  if (wf === 'adhoc') return 'Total: ' + cash2(b) + ' incl GST per clean. Internal windows are ad hoc: ' + cash2(w) + ' each time you ask for them'
   return 'First clean total: ' + cash2(b + w) + ' incl GST. After that ' + cash2(b) + ' per clean, plus ' + cash2(w) + ' for windows ' + Q_WINF[wf]
 }
 
@@ -337,7 +343,7 @@ export function priceNote(q: Quote): string {
   const t = qMoney(q.req && q.req.totalWithAddons)
   let tail = ''
   if (t) {
-    const mine = qMoney(q.price) + (q.windows.on ? qMoney(q.windows.price) : 0) + (q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0) + xTotal(q)
+    const mine = qMoney(q.price) + (q.windows.on && !winAdhoc(q) ? qMoney(q.windows.price) : 0) + (q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0) + xTotal(q)
     tail = Math.abs(mine - t) < 0.01 ? ' Matches the website total of ' + cash2(t) + ' with add-ons.' : ' Heads up: the website total with add-ons was ' + cash2(t) + ', this quote now comes to ' + cash2(mine) + '.'
   }
   return 'Filled in from the website calculator. Check it before you send.' + tail
@@ -433,7 +439,7 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
   if (q.carpet.on && q.type === 'deep') excl = excl.replace('carpet steam cleaning, ', '')
   const addons: QuoteDoc['addons'] = []
   const bars = quoteTermsV(q) >= 5 ? BARS_NOTE : undefined
-  if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)), note: bars })
+  if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : winAdhoc(q) ? 'Ad hoc: only charged when you ask for them, not part of your regular clean.' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)), note: bars })
   if (q.carpet.on && q.type === 'deep') {
     const cr = +q.carpet.rooms, ch = +q.carpet.halls
     addons.push({ name: 'Carpet Steam Cleaning', desc: [cr ? cr + (cr === 1 ? ' room' : ' rooms') : '', ch ? ch + (ch === 1 ? ' hallway' : ' hallways') : ''].filter(Boolean).join(' and '), items: qAddLines(q, 'carpet'), price: cash2(qMoney(q.carpet.price)) })
@@ -464,7 +470,13 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
 
 // ── database row ⇄ quote ──────────────────────────────────────
 const BODY_KEYS: (keyof QuoteBody)[] = ['region', 'street', 'suburb', 'postcode', 'heading', 'intro', 'type', 'every', 'beds', 'baths', 'living', 'start', 'hours', 'price', 'priceFromWeb', 'notes', 'scope', 'windows', 'carpet', 'eol', 'extras', 'tv', 'calc', 'forHome', 'ndis']
-export function bodyOf(q: QuoteBody): QuoteBody { const o: any = {}; for (const k of BODY_KEYS) if ((q as any)[k] !== undefined) o[k] = (q as any)[k]; return o }
+export function bodyOf(q: QuoteBody): QuoteBody {
+  const o: any = {}; for (const k of BODY_KEYS) if ((q as any)[k] !== undefined) o[k] = (q as any)[k]
+  if (o.windows) { const { adhoc: _a, ...w } = o.windows; o.windows = w }
+  // Ad hoc windows: saved unticked so accepting puts no windows on the client card or cleaner schedule (charged when asked).
+  if (o.windows && o.windows.on && o.windows.freq === 'adhoc' && o.every !== 'oneoff') o.windows = { ...o.windows, on: false, adhoc: true }
+  return o
+}
 
 export interface QuoteRow {
   id: string; division?: 'res' | 'eol'; ref: string; code: string; source: 'website' | 'manual'; status: QStatus; name: string; email: string | null; phone: string | null
@@ -473,11 +485,12 @@ export interface QuoteRow {
 }
 export const QUOTE_COLS = 'id, division, ref, code, source, status, name, email, phone, body, request, created_on, sent_to, sent_at, changed_at, change_note, declined_at, decline_reason, accepted_at, accepted_by, home_id'
 const d10 = (v: string | null) => (v ? String(v).slice(0, 10) : null)
+const winOf = (w: QuoteBody['windows']): QuoteBody['windows'] => { const { adhoc, ...rest } = w; return adhoc ? { ...rest, on: true, freq: 'adhoc' } : rest }
 export function quoteOf(r: QuoteRow): Quote {
   const blank = blankQuote(d10(r.created_on) || '')
   const b = { ...bodyOf(blank), ...(r.body || {}) } as QuoteBody
   return {
-    ...b, windows: { ...blank.windows, ...(b.windows || {}) }, carpet: { ...blank.carpet, ...(b.carpet || {}) },
+    ...b, windows: winOf({ ...blank.windows, ...(b.windows || {}) }), carpet: { ...blank.carpet, ...(b.carpet || {}) },
     eol: b.type === 'eol' ? { kitchens: 1, garage: 0, balcony: 0, ...(b.eol || {}), adds: eolAdds(b.eol?.adds) } : undefined,
     id: r.id, division: r.division === 'eol' ? 'eol' : 'res', ref: r.ref, code: r.code, status: r.status, source: r.source, created: d10(r.created_on) || '', req: r.request || {},
     name: r.name || '', email: r.email || '', phone: r.phone || '',

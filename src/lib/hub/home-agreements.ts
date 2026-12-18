@@ -3,7 +3,7 @@
 // clauses) is locked into `snap`, so a signed agreement never changes afterwards.
 import { RES_CLAUSES } from './res-clauses'
 import { ndisOf, ndisPeople, ndisClauses, ndisScope, ndisRateFor, hoursNum, hoursText, travelText, feesText, cancelText, payText, termText, NDIS_ITEM, NDIS_ITEM_NAME, NDIS_TITLE, type Ndis } from './ndis'
-import { cash2, dLong, dShort, eAddsOn, eLines, eTotal, eUnits, EOL_ADDK, qAddLines, qMoney, xAdds, xLines, Q_TYPE, Q_WINF, type Quote, type WinFreq } from './home-quotes'
+import { cash2, dLong, dShort, eAddsOn, eLines, eTotal, eUnits, EOL_ADDK, qAddLines, qMoney, winAdhoc, xAdds, xLines, Q_TYPE, Q_WINF, type Quote, type WinFreq } from './home-quotes'
 
 export const RES_PAY = 'Due on the day of each service; payments not made on the day incur a 10% late fee'
 export const RES_TERM = 'No fixed term'
@@ -131,7 +131,8 @@ export function snapFromQuote(q: Quote, a: { street: string; suburb: string; pos
   const scope: ScopeBox[] = q.scope
     .map(g => ({ heading: g.heading.trim(), items: g.items.map(i => (i.text || '').trim()).filter(Boolean) }))
     .filter(g => g.items.length)
-  if (q.windows.on) scope.push({ heading: 'Internal windows (add-on)', items: qAddLines(q, 'windows') })
+  // Ad hoc windows stay in the particulars but out of the cleaner's regular scope (they're booked when asked).
+  if (q.windows.on && !winAdhoc(q)) scope.push({ heading: 'Internal windows (add-on)', items: qAddLines(q, 'windows') })
   if (deepCarpet) scope.push({ heading: 'Carpet steam cleaning (add-on)', items: qAddLines(q, 'carpet') })
   if (eol) for (const x of eAddsOn(q)) scope.push({ heading: (EOL_ADDK[x.k]?.label || x.k) + ' (add-on)', items: eLines(x) })
   for (const x of xAdds(q)) scope.push({ heading: x.name.trim() + ' (add-on)', items: xLines(x) })
