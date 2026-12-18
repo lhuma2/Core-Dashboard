@@ -31,7 +31,7 @@ const quoteSchema = z.object({
   beds: z.number().int().min(0).max(7), baths: z.number().int().min(0).max(7), living: z.number().int().min(0).max(7),
   start: s(10), hours: s(8), price: s(20), priceFromWeb: z.boolean(), notes: s(3000),
   scope: z.array(z.object({ heading: s(120), items: z.array(task).max(40) })).max(30),
-  windows: z.object({ on: z.boolean(), price: s(20), detail: s(100), items: z.array(task).max(30), fromWeb: z.boolean(), webPrice: s(20), freq: z.enum(['each', 'monthly', 'quarterly', 'once']) }),
+  windows: z.object({ on: z.boolean(), price: s(20), detail: s(100), items: z.array(task).max(30), fromWeb: z.boolean(), webPrice: s(20), freq: z.enum(['each', 'monthly', 'quarterly', 'once', 'adhoc']) }),
   carpet: z.object({ on: z.boolean(), items: z.array(task).max(30), price: s(20), rooms: s(2), halls: s(2), fromWeb: z.boolean(), webPrice: s(20) }),
   eol: z.object({
     kitchens: z.number().int().min(0).max(20), garage: z.number().int().min(0).max(20), balcony: z.number().int().min(0).max(20),

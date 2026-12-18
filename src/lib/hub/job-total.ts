@@ -1,6 +1,6 @@
 // The running total for a quote in the editor, for pricing a job on the phone: everything ticked so far, what the
 // client pays, and (internal only) what the cleaner is paid and what's left. Never shown on the quote.
-import { cash2, eAddsOn, eOnly, EOL_ADDK, eUnits, qMoney, Q_WINF, xAdds, type Quote, type ResExtra } from './home-quotes'
+import { cash2, eAddsOn, eOnly, EOL_ADDK, eUnits, qMoney, Q_WINF, winAdhoc, xAdds, type Quote, type ResExtra } from './home-quotes'
 import { eolBlindsHours, RES_DEEP_PAY, resWindowsHours } from './price-calc'
 
 const hoursOf = (v: string) => { const n = parseFloat(String(v || '')); return isFinite(n) && n > 0 ? n : 0 }
@@ -83,7 +83,7 @@ export function cleanerCost(q: Quote): CleanerCost | null {
   } else {
     const clean = qMoney(q.price), rate = q.type === 'deep' ? RES_DEEP_PAY : RES_REG_PAY
     if (clean > 0) count('Clean ' + hrsOut(hrs) + ' hrs', clean, hrs > 0 ? hrs * rate : null)
-    if (q.windows.on) { const w = resWindowsHours(+q.beds || 0); count('Windows ' + hrsOut(w) + ' hrs', qMoney(q.windows.price), w * RES_DEEP_PAY) }
+    if (q.windows.on && !winAdhoc(q)) { const w = resWindowsHours(+q.beds || 0); count('Windows ' + hrsOut(w) + ' hrs', qMoney(q.windows.price), w * RES_DEEP_PAY) }
     if (q.type === 'deep' && q.carpet.on) { const n = +q.carpet.rooms || 0; count('Carpet ' + rooms(n, 'room'), qMoney(q.carpet.price), n > 0 ? n * CARPET_PAY_ROOM : null) }
     for (const x of xAdds(q)) { const h = hoursOf(x.hrs || ''); count(((x.name || '').trim() || 'Add-on') + (h > 0 ? ' ' + hrsOut(h) + ' hrs' : ''), qMoney(x.price), extraPay(x)) }
   }
@@ -114,8 +114,9 @@ export function jobTotal(q: Quote): JobTotal {
   }
   const clean = qMoney(q.price), oneoff = q.every === 'oneoff'
   add(oneoff ? 'Clean' : 'Each clean', clean)
-  const win = q.windows.on ? qMoney(q.windows.price) : 0
-  if (q.windows.on) add('Internal windows' + (oneoff ? '' : ' (' + Q_WINF[q.windows.freq || 'monthly'] + ')'), win)
+  // Ad hoc windows are priced on the quote but only charged when asked for, so they stay out of the total.
+  const adhoc = winAdhoc(q), win = q.windows.on && !adhoc ? qMoney(q.windows.price) : 0
+  if (q.windows.on) add('Internal windows' + (oneoff ? '' : adhoc ? ' (ad hoc, when asked)' : ' (' + Q_WINF[q.windows.freq || 'monthly'] + ')'), qMoney(q.windows.price))
   const car = q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0
   if (q.type === 'deep' && q.carpet.on) add('Carpet steam cleaning' + (+q.carpet.rooms > 0 ? ' (' + q.carpet.rooms + (q.carpet.rooms === '1' ? ' room' : ' rooms') + ')' : ''), car)
   let xs = 0

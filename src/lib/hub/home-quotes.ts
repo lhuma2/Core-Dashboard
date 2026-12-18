@@ -14,7 +14,7 @@ function brisbaneDay(ts?: string): string | undefined { if (!ts) return undefine
 export type QType = 'deep' | 'general' | 'eol'
 export type QEvery = 'oneoff' | 'weekly' | 'fortnightly' | 'monthly'
 export type QStatus = 'draft' | 'sent' | 'changes' | 'accepted' | 'declined'
-export type WinFreq = 'each' | 'monthly' | 'quarterly' | 'once'
+export type WinFreq = 'each' | 'monthly' | 'quarterly' | 'once' | 'adhoc'
 export interface Task { text: string }
 export interface Box { heading: string; items: Task[] }
 
@@ -241,10 +241,13 @@ export function blankQuote(today: string): Quote {
 export const Q_EVERY: Record<QEvery, string> = { oneoff: 'One-off', weekly: 'Every week', fortnightly: 'Every fortnight', monthly: 'Once a month' }
 export const Q_TYPE: Record<QType, string> = { deep: 'Deep-Clean', general: 'General Maintenance', eol: 'End of Lease' }
 export const Q_STATE: Record<QStatus, [string, string]> = { draft: ['To send', 'tag draft'], sent: ['Sent', 'tag sent'], changes: ['Wants changes', 'tag warn'], accepted: ['Accepted', 'tag wt'], declined: ['Declined', 'tag draft'] }
-export const Q_WINF: Record<WinFreq, string> = { each: 'every clean', monthly: 'once a month', quarterly: 'every 3 months', once: 'once only, on the first clean' }
-export const Q_WINF_OPTS: { v: WinFreq; label: string }[] = [{ v: 'each', label: 'Every clean' }, { v: 'monthly', label: 'Once a month' }, { v: 'quarterly', label: 'Every 3 months' }, { v: 'once', label: 'Once only (first clean)' }]
+export const Q_WINF: Record<WinFreq, string> = { each: 'every clean', monthly: 'once a month', quarterly: 'every 3 months', once: 'once only, on the first clean', adhoc: 'ad hoc, only when you ask for them' }
+export const Q_WINF_OPTS: { v: WinFreq; label: string }[] = [{ v: 'each', label: 'Every clean' }, { v: 'monthly', label: 'Once a month' }, { v: 'quarterly', label: 'Every 3 months' }, { v: 'once', label: 'Once only (first clean)' }, { v: 'adhoc', label: 'Ad hoc (only when asked)' }]
 export const EVERY_OPTS: { v: QEvery; label: string }[] = [{ v: 'oneoff', label: 'One-off' }, { v: 'weekly', label: 'Every week' }, { v: 'fortnightly', label: 'Every fortnight' }, { v: 'monthly', label: 'Once a month' }]
 export const DECLINE_REASONS = ['Price', 'Found another cleaner', 'No longer needed', 'Other'] as const
+
+/** Windows charged only when the client asks (a regular clean set to ad hoc): never part of a clean's price. */
+export const winAdhoc = (q: { every?: QEvery; windows: { freq?: WinFreq } }) => q.every !== 'oneoff' && q.windows.freq === 'adhoc'
 
 /** The price page's total line. One-off: everything together. Regular: depends on how often windows are charged. */
 export function qTotalLine(every: QEvery, b: number, w: number, c: number, wf?: WinFreq, x = 0): string {
@@ -253,6 +256,7 @@ export function qTotalLine(every: QEvery, b: number, w: number, c: number, wf?: 
   if (!w) return 'Total: ' + cash2(b) + ' incl GST per clean'
   if (wf === 'each') return 'Total: ' + cash2(b + w) + ' incl GST per clean, windows included'
   if (wf === 'once') return 'First clean total: ' + cash2(b + w) + ' incl GST, then ' + cash2(b) + ' per clean'
+  if (wf === 'adhoc') return 'Total: ' + cash2(b) + ' incl GST per clean. Internal windows are ad hoc: ' + cash2(w) + ' each time you ask for them'
   return 'First clean total: ' + cash2(b + w) + ' incl GST. After that ' + cash2(b) + ' per clean, plus ' + cash2(w) + ' for windows ' + Q_WINF[wf]
 }
 
@@ -337,7 +341,7 @@ export function priceNote(q: Quote): string {
   const t = qMoney(q.req && q.req.totalWithAddons)
   let tail = ''
   if (t) {
-    const mine = qMoney(q.price) + (q.windows.on ? qMoney(q.windows.price) : 0) + (q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0) + xTotal(q)
+    const mine = qMoney(q.price) + (q.windows.on && !winAdhoc(q) ? qMoney(q.windows.price) : 0) + (q.type === 'deep' && q.carpet.on ? qMoney(q.carpet.price) : 0) + xTotal(q)
     tail = Math.abs(mine - t) < 0.01 ? ' Matches the website total of ' + cash2(t) + ' with add-ons.' : ' Heads up: the website total with add-ons was ' + cash2(t) + ', this quote now comes to ' + cash2(mine) + '.'
   }
   return 'Filled in from the website calculator. Check it before you send.' + tail
@@ -433,7 +437,7 @@ function quoteDocBase(q: Quote, today: string): QuoteDoc {
   if (q.carpet.on && q.type === 'deep') excl = excl.replace('carpet steam cleaning, ', '')
   const addons: QuoteDoc['addons'] = []
   const bars = quoteTermsV(q) >= 5 ? BARS_NOTE : undefined
-  if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)), note: bars })
+  if (q.windows.on) addons.push({ name: 'Internal windows', desc: q.every === 'oneoff' ? '' : winAdhoc(q) ? 'Ad hoc: only charged when you ask for them, not part of your regular clean.' : 'Charged ' + Q_WINF[q.windows.freq || 'monthly'] + '.', items: qAddLines(q, 'windows'), price: cash2(qMoney(q.windows.price)), note: bars })
   if (q.carpet.on && q.type === 'deep') {
     const cr = +q.carpet.rooms, ch = +q.carpet.halls
     addons.push({ name: 'Carpet Steam Cleaning', desc: [cr ? cr + (cr === 1 ? ' room' : ' rooms') : '', ch ? ch + (ch === 1 ? ' hallway' : ' hallways') : ''].filter(Boolean).join(' and '), items: qAddLines(q, 'carpet'), price: cash2(qMoney(q.carpet.price)) })
