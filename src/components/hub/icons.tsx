@@ -16,3 +16,4 @@ export const Next = () => <svg {...base} width={18} height={18}><path d="M9 6l6 
 export const Close = () => <svg {...base} width={18} height={18}><path d="M6 6l12 12M18 6L6 18" /></svg>
 export const Plus = () => <svg {...base} width={16} height={16} strokeWidth={2.2}><path d="M12 5v14M5 12h14" /></svg>
 export const Chat = () => <svg {...base}><path d="M4 5h16v11H8l-4 4z" /><path d="M8 9h8M8 12h5" /></svg>
+export const Receipt = () => <svg {...base}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>
