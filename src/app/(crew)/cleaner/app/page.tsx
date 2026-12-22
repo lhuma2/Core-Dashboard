@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { crewMe, loadCrewJobs } from '@/lib/crew/data'
 import { brisbaneHour, brisbaneToday } from '@/lib/hub/figures'
+import { CREW_DAYS } from '@/lib/crew/jobs'
 import { CrewHome } from '@/components/crew/CrewHome'
 
 export default async function CrewHomePage() {
@@ -8,7 +9,7 @@ export default async function CrewHomePage() {
   if (!me) redirect('/cleaner/login')
   if (!me.pwSet) redirect('/cleaner/app/password')
   const today = brisbaneToday()
-  const jobs = await loadCrewJobs(me, today, 7)
+  const jobs = await loadCrewJobs(me, today, CREW_DAYS)
   const hour = brisbaneHour()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   if (!jobs) return (

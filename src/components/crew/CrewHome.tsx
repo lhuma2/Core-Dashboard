@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useLiveRefresh } from '@/lib/hub/use-live'
 import { takeFlash } from '@/lib/hub/flash'
-import { dateLabel, firstName, t12, type CrewJob } from '@/lib/crew/jobs'
+import { CREW_DAYS, dateLabel, firstName, t12, type CrewJob } from '@/lib/crew/jobs'
 import { isoAdd } from '@/lib/hub/timetable'
 import { usePhotoTray } from './usePhotos'
 
@@ -24,7 +24,7 @@ function JobRow({ j, today, me }: { j: CrewJob; today: string; me: string }) {
   )
 }
 
-/** Home: greeting, the photo tray, Today / Next 7 days. */
+/** Home: greeting, the photo tray, Today / Next 14 days. */
 export function CrewHome({ me, first, today, greeting, jobs }: { me: string; first: string; today: string; greeting: string; jobs: CrewJob[] }) {
   useLiveRefresh()
   const [view, setView] = useState<'today' | 'week'>('today')
@@ -38,7 +38,7 @@ export function CrewHome({ me, first, today, greeting, jobs }: { me: string; fir
   const pick = (v: 'today' | 'week') => { setView(v); try { sessionStorage.setItem('crew-view', v) } catch { /* private mode */ } }
 
   const todayJobs = jobs.filter(j => j.iso === today)
-  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+  const week = useMemo(() => Array.from({ length: CREW_DAYS }, (_, i) => {
     const iso = isoAdd(today, i)
     return { iso, label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : dateLabel(iso), jobs: jobs.filter(j => j.iso === iso) }
   }), [jobs, today])
@@ -52,12 +52,12 @@ export function CrewHome({ me, first, today, greeting, jobs }: { me: string; fir
       )}
       <div className="seg" role="tablist" aria-label="Show jobs">
         <button type="button" role="tab" className={view === 'today' ? 'on' : ''} aria-selected={view === 'today'} onClick={() => pick('today')}>Today</button>
-        <button type="button" role="tab" className={view === 'week' ? 'on' : ''} aria-selected={view === 'week'} onClick={() => pick('week')}>Next 7 days</button>
+        <button type="button" role="tab" className={view === 'week' ? 'on' : ''} aria-selected={view === 'week'} onClick={() => pick('week')}>Next {CREW_DAYS} days</button>
       </div>
       {view === 'today' ? (
         <div className="jobs">
           {todayJobs.map(j => <JobRow key={j.key} j={j} today={today} me={me} />)}
-          {!todayJobs.length && <div className="empty">No cleans today. Check the next 7 days.</div>}
+          {!todayJobs.length && <div className="empty">No cleans today. Check the next {CREW_DAYS} days.</div>}
         </div>
       ) : (
         <div className="weekgrid">
