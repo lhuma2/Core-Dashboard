@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
+import { requireAdmin } from '@/lib/require-admin'
+
 export const dynamic = 'force-dynamic'
 
 // POST /api/xero/approve
 // Body: { xeroId, type, contact, amount, date, action: 'approve' | 'ignore' }
 export async function POST(request: NextRequest) {
+  if (await requireAdmin()) return NextResponse.json({ error: 'Not allowed.' }, { status: 401 })
   const body = await request.json()
   const { xeroId, type, contact, description, amount, date, action } = body
 
@@ -52,6 +55,7 @@ export async function POST(request: NextRequest) {
 
 // DELETE /api/xero/approve?xeroId=xxx — remove from approved (undo)
 export async function DELETE(request: NextRequest) {
+  if (await requireAdmin()) return NextResponse.json({ error: 'Not allowed.' }, { status: 401 })
   const xeroId = request.nextUrl.searchParams.get('xeroId')
   if (!xeroId) return NextResponse.json({ error: 'Missing xeroId' }, { status: 400 })
 

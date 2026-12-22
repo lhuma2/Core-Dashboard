@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { requireAdmin } from '@/lib/require-admin'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,20 +12,22 @@ const SCOPES = [
   'email',
   'offline_access',
   'accounting.settings.read',
-  'accounting.invoices.read',
+  'accounting.invoices',      // make draft invoices and read their status (hub Invoices)
+  'accounting.contacts',      // find or add the client as a Xero contact
   'accounting.banktransactions.read',
   'accounting.reports.profitandloss.read',
 ].join(' ')
 
-export async function GET() {
+export async function GET(request: Request) {
+  // only a signed-in admin can (re)connect, so nobody else can point the hub at their own Xero
+  if (await requireAdmin()) return NextResponse.redirect(new URL('/login?redirectTo=/hub/invoices', request.url))
   const clientId = process.env.XERO_CLIENT_ID
-  const redirectUri = process.env.XERO_REDIRECT_URI
+  // back to this same site (portal.corecleaningqld.com), so the sign-in and the state cookie are there on return.
+  // It must be listed as a redirect URI on the Xero app.
+  const redirectUri = new URL('/api/xero/callback', request.url).toString()
 
-  if (!clientId || !redirectUri) {
-    return NextResponse.json(
-      { error: 'Xero credentials not configured. Set XERO_CLIENT_ID and XERO_REDIRECT_URI.' },
-      { status: 500 }
-    )
+  if (!clientId || !process.env.XERO_CLIENT_SECRET) {
+    return NextResponse.redirect(new URL('/hub/invoices?xero=error&reason=not_configured', request.url))
   }
 
   const state = crypto.randomUUID()
