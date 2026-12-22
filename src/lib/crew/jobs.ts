@@ -4,6 +4,9 @@ import { CAL_DOW, isoAdd, isoDow, MONTHS, offOn, onCadence } from '@/lib/hub/tim
 
 export type CrewKind = 'res' | 'eol' | 'com'
 export const MINPH = 3, MINPH_EOL = 20, MAXPH = 40
+/** How many days ahead the cleaner's home screen shows, today included. Two weeks, so a new weekly clean that
+ *  starts next week is already on the list. */
+export const CREW_DAYS = 14
 /** Photos are deleted this many days after the clean: End of Lease 21 (bond evidence), everything else 7. */
 export const keepDays = (kind: CrewKind | 'commercial' | 'residential') => (kind === 'eol' ? 21 : 7)
 
