@@ -114,7 +114,7 @@ export function deepCalc(q: Pick<Quote, 'beds' | 'baths' | 'living'>, pets: bool
 // ── End of lease ──────────────────────────────────────────────
 export const EOL_ROOM_HRS = { bedrooms: 1, bathrooms: 1.5, livingAreas: 1.5, kitchens: 2.5, garage: 1, balcony: 1 }
 export const EOL_UNIT_FACTOR = 0.9
-export const EOL_RATE_EX = 70
+export const EOL_RATE_EX = 62
 
 /** The clean alone (no add-ons), incl GST, rounded down to the nearest $5 like the website. */
 export function eolCalc(q: Pick<Quote, 'beds' | 'baths' | 'living' | 'eol'>, unit: boolean): Calc {

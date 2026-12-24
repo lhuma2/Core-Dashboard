@@ -23,7 +23,7 @@ export interface JobTotal {
 
 // ── What the cleaner is paid (set by Laith, 12 Dec 2026). All ex GST. ──
 /** End of lease cleans: cleaner pay an hour. */
-export const EOL_PAY = 50
+export const EOL_PAY = 44
 /** Carpet steam cleaning: cleaner pay a room (deep clean and end of lease). */
 export const CARPET_PAY_ROOM = 35
 /** Oven clean and fridge interior: a flat 1 hr at $50 when no hours are typed. */
